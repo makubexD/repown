@@ -4,7 +4,7 @@
 import { test, describe, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -366,6 +366,98 @@ describe('repown doctor output', () => {
     box.writeGlobalConfig('[credential]\n\thelper = manager\n[credential "' + url + '"]\n\thelper = store\n');
   }
 
+  describe('--online (ADR-031): a dry-run push to origin, here a local bare repository', () => {
+    let bare: string;
+    beforeEach(() => {
+      bare = join(box.dir, '..', 'origin.git');
+      box.git('init', '-q', '--bare', bare);
+      box.git('remote', 'set-url', 'origin', bare);
+    });
+    const commit = (): void => { box.git('-c', 'user.name=Octo Cat', '-c', 'user.email=octocat@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'x'); };
+
+    test('origin that accepts the push is a pass, sends nothing, and the closing line says so', () => {
+      commit();
+      const run = repown(['doctor', '--online'], box.dir, doctorEnv(bin));
+      assert.equal(run.status, 0, run.stderr);
+      // A local path takes no sign-in, so no account is named (only HTTPS pins send one).
+      assert.match(run.stdout, /This clone, asked online\n.*OK +sign-in +origin accepts a push from this clone \(a dry run: nothing was sent\)/s);
+      assert.match(run.stderr, /· origin accepts the sign-in\n$/);
+      assert.equal(box.git('--git-dir', bare, 'for-each-ref'), '', 'the dry run created no ref');
+    });
+
+    test('with no commit yet there is nothing to push with: a warning and exit 3, never a pass', () => {
+      const run = repown(['doctor', '--online'], box.dir, doctorEnv(bin));
+      assert.equal(run.status, 3, run.stderr);
+      assert.match(run.stderr, /WARN +sign-in +not checked: there is no commit to try a push with yet/);
+      assert.match(run.stderr, /· sign-in not checked online\n$/);
+    });
+
+    test('an origin that can\'t be reached is a warning with git\'s reason', () => {
+      commit();
+      box.git('remote', 'set-url', 'origin', join(box.dir, '..', 'missing.git'));
+      const run = repown(['doctor', '--online'], box.dir, doctorEnv(bin));
+      assert.equal(run.status, 3, run.stderr);
+      assert.match(run.stderr, /WARN +sign-in +couldn't check the sign-in: /);
+    });
+
+    test('push.recurseSubmodules=on-demand does not push a submodule, or run its hook', () => {
+      const subBare = join(box.dir, '..', 'sub.git');
+      const subWork = join(box.dir, '..', 'sub-work');
+      box.git('init', '-q', '--bare', subBare);
+      box.git('clone', '-q', subBare, subWork);
+      const inSub = (...args: string[]): string => box.git('-C', subWork, '-c', 'user.name=Octo Cat', '-c', 'user.email=octocat@example.invalid', ...args);
+      inSub('commit', '-q', '--allow-empty', '-m', 'one');
+      inSub('push', '-q', 'origin', 'HEAD');
+      box.git('-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', subBare, 's');
+      commit();
+      const marker = join(box.dir, '..', 'sub-hook-ran');
+      const subHooks = join(box.dir, '.git', 'modules', 's', 'hooks');
+      mkdirSync(subHooks, { recursive: true });
+      writeFileSync(join(subHooks, 'pre-push'), '#!/bin/sh\necho ran > "' + marker.replace(/\\/g, '/') + '"\n', { mode: 0o755 });
+      box.git('-C', join(box.dir, 's'), '-c', 'user.name=Octo Cat', '-c', 'user.email=octocat@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'unpushed');
+      box.git('add', 's');
+      commit();
+      box.git('config', 'push.recurseSubmodules', 'on-demand');
+      const run = repown(['doctor', '--online'], box.dir, doctorEnv(bin));
+      assert.match(run.stdout, /OK +sign-in/, run.stderr);
+      assert.equal(existsSync(marker), false, 'the submodule\'s hook ran');
+    });
+
+    test('the account named is the push URL\'s: an HTTPS fetch with a local push names none', () => {
+      commit();
+      box.git('remote', 'set-url', 'origin', 'https://github.com/octocat/project.git');
+      box.git('remote', 'set-url', '--push', 'origin', bare);
+      const run = repown(['doctor', '--online'], box.dir, doctorEnv(bin));
+      assert.match(run.stdout, /OK +sign-in +origin accepts a push from this clone \(a dry run/, run.stderr);
+      assert.doesNotMatch(run.stdout + run.stderr, /octocat's sign-in|credential-manager github login/);
+    });
+
+    test('the remote a plain push uses is the one asked, and is named', () => {
+      commit();
+      box.git('remote', 'set-url', 'origin', join(box.dir, '..', 'missing.git'));
+      box.git('remote', 'add', 'upstream', bare);
+      box.git('config', 'branch.' + box.git('symbolic-ref', '--short', 'HEAD').trim() + '.pushRemote', 'upstream');
+      const run = repown(['doctor', '--online'], box.dir, doctorEnv(bin));
+      assert.equal(run.status, 0, run.stderr);
+      assert.match(run.stdout, /OK +sign-in +upstream accepts a push from this clone/);
+    });
+
+    test('the pre-push hook does not run for the dry run', () => {
+      commit();
+      const hooks = join(box.dir, '.git', 'hooks');
+      mkdirSync(hooks, { recursive: true });
+      writeFileSync(join(hooks, 'pre-push'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+      assert.equal(repown(['doctor', '--online'], box.dir, doctorEnv(bin)).status, 0);
+    });
+  });
+
+  test('the online closing line adds to the offline verdict', async () => {
+    const { closingWithOnline } = await import('../src/commands/doctor-online.ts');
+    assert.equal(closingWithOnline('ready: x', 0, 'fail'), '1 problem: origin refused the sign-in (above)');
+    assert.equal(closingWithOnline('1 problem: y', 1, 'fail'), '1 problem: y · and origin refused the sign-in');
+    assert.equal(closingWithOnline('ready: x', 0, 'pass'), 'ready: x · origin accepts the sign-in');
+  });
+
   test('machine, accounts, the short SSO reminder, then a ready verdict', () => {
     const run = repown(['doctor'], box.dir, doctorEnv(bin));
     assert.equal(run.status, 0, run.stderr);
@@ -377,6 +469,11 @@ describe('repown doctor output', () => {
       field('helper', 'manager'),
       field('GCM', displayPath('git-credential-manager')),
       field('gh active', 'octo-work'),
+      '',
+      "Machine default (who a clone repown hasn't pinned commits and pushes as)",
+      field('user.name', 'none'),
+      field('user.email', 'none: git makes one up from this machine\'s user and host name'),
+      field('pushes as', 'none set: the credential helper picks the account'),
       '',
       'Accounts',
       field('octocat', '(this clone)  git: ' + NOT_YET + ' · gh: not signed in'),
@@ -462,6 +559,64 @@ describe('repown doctor output', () => {
     assert.equal(closing(run.stderr), 'ready · no accounts stored yet: the first push signs in once');
   });
 
+  describe('the machine default (ADR-033): what a clone repown hasn\'t pinned commits as', () => {
+    const HEADING = "Machine default (who a clone repown hasn't pinned commits and pushes as)";
+
+    test('the name, the email with its file, whose it is, and useConfigOnly with the advice', () => {
+      box.writeGlobalConfig('[credential]\n\thelper = manager\n[user]\n\tname = Octo Cat\n\temail = octocat@example.invalid\n');
+      const run = repown(['doctor'], box.dir, doctorEnv(bin));
+      assert.equal(run.status, 0, run.stderr);
+      assert.ok(run.stdout.includes('\n' + HEADING + '\n' + field('user.name', 'Octo Cat') + '\n'), run.stdout);
+      assert.match(run.stdout, /user\.email {5}octocat@example\.invalid {3}\(.+\)/);
+      assert.ok(run.stdout.includes(field('belongs to', 'octocat')), run.stdout);
+      assert.match(run.stderr, /to make a clone repown hasn't pinned refuse to commit instead: remove user\.email from .+, then git config --global user\.useConfigOnly true/);
+      assert.equal(closing(run.stderr), READY);
+    });
+
+    test('an address no account records, and includeIf rules', () => {
+      box.writeGlobalConfig('[credential]\n\thelper = manager\n[user]\n\temail = octo-work@example.invalid\n[includeIf "gitdir:~/work/"]\n\tpath = ~/.gitconfig-work\n');
+      const run = repown(['doctor'], box.dir, doctorEnv(bin));
+      assert.ok(run.stdout.includes(field('belongs to', 'no recorded account')), run.stdout);
+      assert.ok(run.stdout.includes(field('includeIf', 'gitdir:~/work/ -> ~/.gitconfig-work')), run.stdout);
+    });
+
+    test('no default email says what git does then, and useConfigOnly on needs no advice', () => {
+      const run = repown(['doctor'], box.dir, { ...doctorEnv(bin), EMAIL: '' });
+      assert.ok(run.stdout.includes(field('user.email', 'none: git makes one up from this machine\'s user and host name')), run.stdout);
+      assert.doesNotMatch(run.stdout, /belongs to/);
+      assert.match(run.stderr, /refuse to commit instead: git config --global user\.useConfigOnly true/);
+      box.writeGlobalConfig('[credential]\n\thelper = manager\n[user]\n\tuseConfigOnly = true\n');
+      const on = repown(['doctor'], box.dir, { ...doctorEnv(bin), EMAIL: '' });
+      assert.ok(on.stdout.includes(field('user.email', 'none: useConfigOnly is on, so a clone repown hasn\'t pinned can\'t commit')), on.stdout);
+      assert.doesNotMatch(on.stderr, /refuse to commit instead/);
+    });
+
+    test('who an unpinned clone pushes as, who one under an organisation does, and the optional advice', () => {
+      box.writeGlobalConfig('[credential]\n\thelper = manager\n\tusername = octo-work\n[credential "https://github.com/octo-org"]\n\tusername = octo-org-user\n[user]\n\temail = octo-work@example.invalid\n');
+      const run = repown(['doctor'], box.dir, doctorEnv(bin));
+      const file = '   (' + displayPath(process.env['GIT_CONFIG_GLOBAL']!) + ')';
+      assert.ok(run.stdout.includes(field('pushes as', 'octo-work on github.com' + file)), run.stdout);
+      assert.ok(run.stdout.includes(field('', 'under https://github.com/octo-org: octo-org-user' + file)), run.stdout);
+      const advice = run.stderr.split('\n').find((line) => line.includes('refuse to commit instead')) ?? '';
+      assert.match(advice, /^ +optional: to make a clone repown hasn't pinned refuse to commit instead: remove user\.email from /);
+      assert.ok(advice.includes(displayPath(process.env['GIT_CONFIG_GLOBAL']!)), advice);
+    });
+
+    test('no username set says the helper picks', () => {
+      box.writeGlobalConfig('[credential]\n\thelper = manager\n[user]\n\temail = octo-work@example.invalid\n');
+      const run = repown(['doctor'], box.dir, doctorEnv(bin));
+      assert.ok(run.stdout.includes(field('pushes as', 'none set: the credential helper picks the account')), run.stdout);
+    });
+
+    test('a variable the guard refuses, set in this shell, is a warning by name, never its value', () => {
+      const run = repown(['doctor'], box.dir, { ...doctorEnv(bin), GIT_AUTHOR_EMAIL: 'octo-work@example.invalid' });
+      assert.equal(run.status, 0, run.stderr);
+      assert.match(run.stderr, /WARN {2}shell {6}GIT_AUTHOR_EMAIL is set: the guard refuses every push while it is/);
+      assert.doesNotMatch(run.stdout + run.stderr, /octo-work@example\.invalid/);
+      assert.equal(closing(run.stderr), READY + ' · 1 warning');
+    });
+  });
+
   test('gh as the helper exits 1 and the verdict names repown fix', () => {
     box.writeGlobalConfig('[credential]\n\thelper = !gh auth git-credential\n');
     const run = repown(['doctor'], box.dir, doctorEnv(bin));
@@ -491,11 +646,12 @@ describe('repown doctor output', () => {
     assert.equal(closing(run.stderr), READY + ' · 1 warning');
   });
 
-  test('no helper is unchecked the same way, naming nothing', () => {
+  test('no helper says so, and how to set one up', () => {
     box.writeGlobalConfig('');
     const run = repown(['doctor'], box.dir, doctorEnv(bin));
     assert.equal(run.status, 0, run.stderr);
-    assert.equal(closing(run.stderr), 'unchecked: repown can\'t tell whether nothing honours the per-clone pin');
+    assert.match(run.stderr, /WARN {2}helper {5}no credential helper serves github\.com/);
+    assert.equal(closing(run.stderr), 'unchecked: no credential helper serves github.com: git credential-manager configure');
   });
 
   test('a gh signed in to nobody is none and not signed in, with no gh warning', () => {

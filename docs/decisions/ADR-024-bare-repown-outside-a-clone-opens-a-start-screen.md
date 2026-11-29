@@ -4,6 +4,7 @@
 [ADR-018](ADR-018-bare-repown-guides-new-clones.md) and
 [ADR-021](ADR-021-bare-repown-always-opens-setup.md), in a terminal only. What happens after
 an action, and how Record an account asks, are superseded in part by [ADR-028](ADR-028-the-start-screen-returns-after-a-machine-action.md).
+The discovery depth (2 levels) is amended by [ADR-033](ADR-033-the-first-meet-says-where-you-are.md): 3 levels.
 
 ## Context
 

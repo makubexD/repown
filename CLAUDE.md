@@ -18,7 +18,9 @@ Docs, one purpose each:
 - docs/RELEASING.md: how a version reaches npm. CHANGELOG.md: what changed, for users.
 - **docs/decisions/: one ADR per decision, many measured empirically. Read the relevant
   ADR before changing behaviour.** Cite them as `ADR-0NN`. A new decision is a new ADR;
-  a reversed one is superseded, never deleted or rewritten.
+  a reversed one is superseded, never deleted or rewritten. A case a new ADR leaves
+  unmeasured also goes into docs/decisions/README.md's Residual risks.
+- docs/TROUBLESHOOTING.md: every message the user sees, with its fix and its card.
 
 ## Commands
 
@@ -28,8 +30,8 @@ Docs, one purpose each:
     npm run build                        # tsc -> dist/, then type-checks test/ and scripts/ too; the only static check (no lint)
     node src/cli.ts <args>               # run from source, no build needed
 
-Releasing: [docs/RELEASING.md](docs/RELEASING.md). Bump versions only through `npm run release:*`,
-never by editing package.json: the hooks date CHANGELOG.md and the tag must match (ADR-015).
+Releasing: [docs/RELEASING.md](docs/RELEASING.md). Bump versions only through `npm run release:*`
+(or `npm version` for a prerelease, as RELEASING's card 2 says), never by editing package.json: the hooks date CHANGELOG.md and the tag must match (ADR-015).
 
 Developing needs Node 22.18+; the package targets Node 20+ (ADR-010). CI runs Linux,
 Windows and macOS, so watch path separators, `.exe`, `process.platform` and line endings.
@@ -49,7 +51,8 @@ Windows and macOS, so watch path separators, `.exe`, `process.platform` and line
   console, and a non-zero exit resolves rather than rejects (`git config --get` exits 1
   for "not set"). Always `shell: false`. `run` returns the child's output and never shows
   it (credential helpers print live passwords). `inherit` hands the terminal to the child
-  (`stdio: 'inherit'`) and is used only for `gh auth login`, only in a terminal: repown
+  (`stdio: 'inherit'`) and is used only for `gh auth login` and GCM's `github login`
+  (the guided sign-in repair, ADR-032), only in a terminal: repown
   never sees what the child prints, so no credential passes through repown. A spawn error
   such as ENOENT resolves as not installed, for both. At a timeout `run` ends the child (on
   Windows its whole tree, `taskkill /T /F`) and resolves 3 s later even if something the child
@@ -99,6 +102,19 @@ Windows and macOS, so watch path separators, `.exe`, `process.platform` and line
   straight to a URL goes through `rewrittenUrl` (`ls-remote --get-url`), which applies no
   pushInsteadOf: when a pushInsteadOf value prefixes that URL, push-state says it can't tell
   (`rewritable`) rather than copy git's rules (ADR-026).
+- `src/core/blockers.ts` holds what stops the next push, read once and shared by `repown
+  status`, setup's review and settled screen, and setup's closing line (ADR-026). Setup's last
+  step (the online sign-in check) runs only when nothing there blocks.
+- `src/core/machine-default.ts` reads who a clone repown hasn't pinned commits as: git's
+  effective config, read from a fresh folder outside any repository, so the XDG file and
+  `-c`/`GIT_CONFIG_*` count while no clone's config or `includeIf` folder rule does (a
+  `--global` read misses the XDG file when `~/.gitconfig` exists: measured). Also
+  `useConfigOnly`, `includeIf` rules, `EMAIL`, and the variables the guard refuses
+  (`hostileSet`, names only). doctor and the start screen show it;
+  nothing writes it, and global config is never written (ADR-033).
+- `src/core/reauthor.ts` is the only code that rewrites history: it fetches the destination
+  first, rewrites only what no remote has, writes a `refs/repown/backup/…` ref first, and
+  never pushes (ADR-026).
 - `unpushed.ts` counts against remote-tracking refs, so its rebase advice depends on
   `push-destination.ts`: a push destination no tracking ref reaches is unknown, and the
   rebase is then conditional. `FETCH_HEAD` is no proof of a fetch; a failed one writes it (ADR-025).
@@ -112,7 +128,7 @@ Windows and macOS, so watch path separators, `.exe`, `process.platform` and line
   `isUnicodeSupported`; test/format.test.ts compares the two in every terminal clack tells apart.
 - Read-only commands (`status`, `doctor`, `scan`, `guard check`, the start screen's clone read,
   setup's `readContext`) read config through `snapshotOf(git)` (`src/core/config-snapshot.ts`):
-  one `git config [--scope] --list -z` per scope answers the plain getters (ADR-029). Never hand a
+  one `git config [--scope] --list -z` per scope answers the plain getters (ADR-029); global and system reads (and lists) pass `--includes`, local ones never do (ADR-030). Never hand a
   snapshot to code that writes config; it throws. Booleans, URL matches, origins and `configValues` (`--get-regexp -z`) still go to git.
 - `--format json` (`scan`, `accounts list`) is a stable contract for scripts; the text
   layout isn't. Renaming a JSON field is breaking (ADR-014).
@@ -130,8 +146,21 @@ Windows and macOS, so watch path separators, `.exe`, `process.platform` and line
   Record an account first refuses an account list it couldn't save (`writeProblem`,
   `registry.ts`), then asks setup's own new-account steps (`loginStep`, `profileSteps` in
   `setup-flow.ts`) through the engine's `runFlow`, then runs `accounts add` with every
-  answer as a flag; never a second copy of those questions. Once fix, doctor,
+  answer as a flag; never a second copy of those questions. Set up the clones your accounts
+  own (ADR-034) runs setup's own `run()` in each owned clone (`batchArgv` in `home-flow.ts`),
+  then reads each one's first blocker through setup-run's `firstBlocking`. Once fix, doctor,
   `accounts add` or `accounts remove` has run, failed or not, the screen opens again and re-reads (ADR-028); setup, help and Quit end it.
+- `repown doctor --online` (`src/commands/doctor-online.ts`) is repown's only sign-in check over the network:
+  one `git push --dry-run --no-verify` to the remote a plain push uses (`Git.signInProbe`), its
+  whole stderr read by `classifySignIn` (`src/core/signin-check.ts`), and described from that
+  remote's push URL. A read is no check: a public repository answers `ls-remote` without the
+  credential. Never call it from the push path or from status (ADR-031). Setup calls it only as
+  its asked last step, in a terminal, never under `--no-input` (`src/wizard/setup-signin.ts`).
+  In a terminal a FAIL goes through the guided repair (ADR-032): `repairFor`
+  (`src/core/signin-repair.ts`, pure) picks the one offer, `guideSignIn`
+  (`src/commands/signin-guide.ts`) loops through a `GuideIo`, and `signin-terminal.ts` runs
+  each repair through its own command's `run()` (`repown fix` without `--yes`, so it previews
+  and asks), or `gcmGithubLogin`. Every repair but the SSO wait is tried once.
 
 ## Tests
 

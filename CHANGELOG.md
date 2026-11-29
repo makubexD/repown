@@ -7,6 +7,114 @@ commands. How a release is cut: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-29
+
+### Added
+- The start screen (bare `repown` outside a clone) can set up every clone your recorded
+  accounts own in one pass: **Set up the clones your accounts own** shows the clones by
+  account, asks once, then runs `repown setup <account> --guard --auto-upstream --no-input`
+  in each and ends with a summary that names each clone still in the way of its next push.
+
+## [0.8.1] - 2026-11-29
+
+### Added
+- `repown doctor`'s Machine default also says who a clone repown hasn't pinned pushes as:
+  the username git sends to github.com (`credential.username`) and the file it is set in,
+  and, for a username set for an organisation's path, who clones under it push as instead
+  (or that a later entry overrides it).
+
+### Changed
+- The advice to make such a clone refuse to commit starts `optional:` (pinning each clone is
+  the fix), and shows its file with Windows separators on Windows.
+
+## [0.8.0] - 2026-11-29
+
+### Added
+- `repown doctor` shows the machine default: who a clone repown hasn't pinned commits as
+  (your global `user.name` and `user.email`, the file the email comes from, and which
+  recorded account it belongs to), what git does when no address is set (refuses, with
+  `user.useConfigOnly`, or makes one up), and any `includeIf` folder rules. A variable the guard refuses (`GH_TOKEN`, `GITHUB_TOKEN`,
+  `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_EMAIL`) set in your shell is a warning. Nothing is
+  changed: how to make such a clone refuse to commit is printed, never run.
+- The start screen (bare `repown` outside a clone) shows the same default in a `Default`
+  row, a `Shell` row when such a variable is set, and counts the clones not set up that one
+  of your recorded accounts owns.
+
+### Changed
+- The start screen looks for clones 3 levels down, as `repown scan` does, instead of 2.
+
+## [0.7.1] - 2026-11-29
+
+### Added
+- `docs/TROUBLESHOOTING.md` lists every message repown and git print, with its fix.
+
+### Changed
+- The guard's refusal of commits by another address now ends with the fix:
+  `repown reauthor`, which rewrites that branch's unpushed commits as the pinned account,
+  asks first, and never pushes.
+- `repown use`, when no credential is stored yet, points at `repown doctor --online` to
+  check the sign-in (it pointed at `repown doctor`, which can't check it).
+
+### Fixed
+- Done on an already set-up clone offered the online sign-in check even when something
+  would stop the next push. It now says `sign-in not checked online: the next push will
+  fail: …` instead, as after a run.
+- Where the push URL names a user other than the pinned account, a rejected or missing
+  sign-in suggested a Git Credential Manager sign-in as that user. It now says the URL
+  names that user, and to remove it.
+- With no credential helper at all, `repown doctor` said it couldn't tell whether
+  "nothing" honours the per-clone pin. It now says no helper serves github.com, and how to
+  set up Git Credential Manager.
+
+## [0.7.0] - 2026-11-28
+
+### Added
+- repown now guides the sign-in until the remote accepts it. In a terminal, when
+  `repown doctor --online` finds a refusal, it offers the matching fix, runs it on a yes,
+  and checks again: Git Credential Manager's github.com sign-in (your browser opens),
+  `repown fix` when gh is the helper (it shows what it removes and asks first), pinning the
+  account again, or, for SAML SSO, waiting while you approve the page. Without a terminal it
+  prints the verdict and the fix, as before.
+- `repown setup` ends by asking to check the sign-in online (one dry-run push, nothing sent),
+  with the same guided repair. Its closing line says `done` with `· origin accepts the
+  sign-in` only on a pass, and says what is left otherwise. Never asked under `--no-input`.
+- `doctor --online` names an SSH key the host refused, a host key ssh doesn't trust yet, and
+  a deploy key without write access, each with its fix.
+
+### Changed
+- `repown doctor --online` exits 3 when the check couldn't run (offline, no commit, no
+  remote), so a script never reads a skipped check as a pass.
+- `doctor --online` asks the remote a plain `git push` uses, and describes that remote's
+  push URL: its account, helper and SSO link.
+- A failed check always names a next step, by credential helper.
+
+### Fixed
+- A username in the push URL (`https://octo-work@github.com/…`) other than the pinned
+  account was reported as ready, though git signs in as that user. `repown status` and setup
+  now report it as blocking the next push, with the `git remote set-url` command that
+  removes it.
+- A remote that refused only the pushed ref, after signing in, read as a failed sign-in.
+
+## [0.6.0] - 2026-11-27
+
+### Added
+- `repown doctor --online` checks the sign-in itself. It runs one dry-run push to origin
+  as the clone's account, which sends nothing and skips the pre-push hook. Then it says what
+  the host answered, and the fix: a token that was rejected (expired, revoked or wrong) gets the
+  Git Credential Manager command to sign in again; an organisation that enforces SAML SSO gets
+  the approval link GitHub sent; a sign-in as the wrong account, or an account that can't see
+  the repository, is named. Without the flag, doctor stays offline.
+
+## [0.5.5] - 2026-11-27
+
+### Fixed
+- `repown fix` said "nothing to undo -- gh is not installed as a credential helper" while
+  `repown doctor` reported gh as the helper, when `gh auth setup-git`'s entries sat in a
+  file your git config includes (`include.path`, for example `~/.gitconfig.local`). `fix`
+  now finds them there, removes them from that file, and its preview names the file.
+- A `user.name` or `user.email` kept in a file your global config includes is now shown as
+  the machine default by setup and `repown status`.
+
 ## [0.5.4] - 2026-10-12
 
 ### Changed
@@ -229,9 +337,17 @@ and cmd. `status`, `doctor` and the pre-push guard are faster on Windows.
   remote, they say so, say how to fetch and count again where there is a remote to fetch,
   and offer the rebase only for when the destination has none of those commits. The URL
   is never printed (ADR-025).
-- `repown setup` no longer says `done` when the next push would fail. It names what is in the way, first among the review's notes, on the already-set-up screen, and in its closing line (`set up for <account>; the next push will fail: …`): commits the guard will refuse, a sign-in in the push URL, identity or token variables, `author.email` in config, a destination owner, a diverged branch, a missing upstream, a detached HEAD (ADR-026).
-- With the guard off, setup and status still name commits by another address, a destination owner and `GH_TOKEN`, but as a warning (`the guard is off, so …`): they no longer stop `done` or `ready` (ADR-026).
-- `repown status` no longer says `ready` when the next push would fail. It prints what is in the way first among its warnings (`WARN push`), and ends `the next push will fail: …`; the exit code is unchanged (ADR-026).
+- `repown setup` no longer says `done` when the next push would fail. It names what is in
+  the way, first among the review's notes, on the already-set-up screen, and in its closing
+  line (`set up for <account>; the next push will fail: …`): commits the guard will refuse,
+  a sign-in in the push URL, identity or token variables, `author.email` in config, a
+  destination owner, a diverged branch, a missing upstream, a detached HEAD (ADR-026).
+- With the guard off, setup and status still name commits by another address, a
+  destination owner and `GH_TOKEN`, but as a warning (`the guard is off, so …`): they no
+  longer stop `done` or `ready` (ADR-026).
+- `repown status` no longer says `ready` when the next push would fail. It prints what is
+  in the way first among its warnings (`WARN push`), and ends `the next push will fail: …`;
+  the exit code is unchanged (ADR-026).
 - The re-author advice says `or pin that address` only when one address made them all.
 - The suggested `git rebase` starts at the parent of the oldest commit by another address,
   not the oldest unpushed one, so your own commits before it are never rewritten.
@@ -334,7 +450,14 @@ and cmd. `status`, `doctor` and the pre-push guard are faster on Windows.
   contract for scripts.
 - Runs on Node 20+ on Windows, macOS and Linux, with zero runtime dependencies.
 
-[Unreleased]: https://github.com/makubexD/repown/compare/v0.5.4...HEAD
+[Unreleased]: https://github.com/makubexD/repown/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/makubexD/repown/compare/v0.8.1...v0.9.0
+[0.8.1]: https://github.com/makubexD/repown/compare/v0.8.0...v0.8.1
+[0.8.0]: https://github.com/makubexD/repown/compare/v0.7.1...v0.8.0
+[0.7.1]: https://github.com/makubexD/repown/compare/v0.7.0...v0.7.1
+[0.7.0]: https://github.com/makubexD/repown/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/makubexD/repown/compare/v0.5.5...v0.6.0
+[0.5.5]: https://github.com/makubexD/repown/compare/v0.5.4...v0.5.5
 [0.5.4]: https://github.com/makubexD/repown/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/makubexD/repown/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/makubexD/repown/compare/v0.5.1...v0.5.2

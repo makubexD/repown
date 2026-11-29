@@ -75,6 +75,11 @@ describe('guard check', () => {
               'the refusal must name the offending commit');
   });
 
+  test('B1 the refusal names the fix: repown reauthor, which rewrites what no remote has', async () => {
+    const refusals = await push(commitAs(THEIRS, 'theirs'), 'refs/heads/feat/x');
+    assert.ok(refusals[0]!.detail.some((row) => row.startsWith('fix: repown reauthor')), refusals[0]!.detail.join(' | '));
+  });
+
   test('C  the mirror exemption applies ONLY to the configured branch', async () => {
     const sha = commitAs(THEIRS, 'upstream work');
     box.git('update-ref', 'refs/remotes/upstream/master', sha);   // fetched from upstream

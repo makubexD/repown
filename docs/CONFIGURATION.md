@@ -21,6 +21,12 @@ is needed to get started: [README](../README.md#quick-start) covers that.
 off on stderr (`NO_COLOR` without `FORCE_COLOR`, or `FORCE_COLOR=0`/`false`), always with
 `TERM=dumb`, and when the optional prompt library can't load.
 
+**Network calls** (`repown doctor --online`, setup's `--fetch`, and the fetch and
+`ls-remote` that `repown reauthor` runs first) never prompt: they turn off git's terminal and
+askpass prompts and GCM's interactive mode, and give up after 120 s. ssh runs with
+`GIT_SSH_COMMAND='ssh -o BatchMode=yes'` unless `GIT_SSH_COMMAND` or `GIT_SSH` is set, or
+git config sets `core.sshCommand`, so a per-account key (`ssh -i …`) is kept.
+
 Colour needs no setting: a terminal gets it. Where it does, the wizard's frame and setup's
 closing mark (✔ or ▲) use Unicode, or ASCII (`+` or `!`) on the Linux console
 (`TERM=linux`) and on Windows unless the terminal is known to draw Unicode: Windows Terminal
@@ -107,7 +113,11 @@ it first, or pass `--name` and `--email`), `repown fix` without `--yes` exits `1
 without `--yes` exits `1` when it has something to rewrite (and refuses when `commit.gpgsign`
 is on, since signing may need a terminal). For
 checks, `repown` exits `1` when something is wrong (a fresh CI clone is never pinned, so
-it always does there), and `repown doctor` when gh is the credential helper. More in [card 13](HOW-IT-WORKS.md#13-guided-setup).
+it always does there), and `repown doctor` when gh is the credential helper. `repown doctor --online` exits `1` when
+the remote refuses the sign-in, and `3` when the sign-in wasn't confirmed: no network, a
+timeout, no commit, no remote, or an answer repown can't classify (if the offline checks
+already failed, it exits `1` instead). Without a terminal it offers and waits for nothing. `repown setup --no-input`, or setup
+without a terminal, never runs the online check. More in [card 13](HOW-IT-WORKS.md#13-guided-setup).
 
 **JSON:** `repown scan --format json` and `repown accounts list --format json` print one
 JSON document on stdout (warnings still go to stderr; nothing found prints `[]`). Scripts
@@ -131,14 +141,18 @@ $ repown accounts list --format json
 
 ## What repown writes
 
-Everything, in one place. Nothing here is committed or pushed.
+Everything, in one place. Nothing here is pushed; only `repown reauthor` makes commits.
 
 | Where | What | Written by |
 | --- | --- | --- |
 | the clone's `.git/config` | `user.name`, `user.email`, `user.useConfigOnly`, `repown.account`, and `credential.https://github.com.username` on GitHub over https | `repown use` (and `setup`); removed by `repown off` |
 | the clone's `.git/config` | `repown.allowOwner`, `repown.allowTagger`, `repown.mirrorBranch` | you (`setup` writes `allowOwner` when you say Yes) |
 | the clone's `.git/config` | `push.autoSetupRemote` | `repown setup`, when you say Yes, in this clone only (git 2.37+) |
+| the clone's `.git/config` | the key that names a URL as the branch's push destination (`branch.<name>.pushRemote`, `remote.pushDefault` or `branch.<name>.remote`), set to the remote that has that URL | `repown setup --repoint` (or Yes to its question), with `git config --local` |
+| the clone's remote-tracking refs | what `git fetch` brings | `repown setup --fetch` (or Yes), and `repown reauthor`, which fetches first |
+| the current branch | its unpushed commits by another address, rewritten with the pinned identity; the original stays at `refs/repown/backup/<branch>/<time>` | `repown reauthor` (or `setup --reauthor`), after you confirm; never pushed ([card 8](HOW-IT-WORKS.md#8-push-refused-and-the-fix)) |
 | the clone's own hooks folder: `pre-push` | the guard (`guard on` refuses if `core.hooksPath` points elsewhere: [card 10](HOW-IT-WORKS.md#10-other-hook-tools)) | `repown guard on`; removed by `repown guard off` |
 | your user config folder | `accounts.json`: each account's name, email and host | `repown accounts add` and `remove`; `use` or `setup` when they ask for a new account |
-| git config, whichever scope holds them | removes the credential-helper entries `gh auth setup-git` added | `repown fix`, after showing them; undo: `gh auth setup-git` |
-| gh | its active account | `repown use --gh` (and `setup` when you say Yes) |
+| git config, whichever scope holds them, or a file it includes (`include.path`) | removes the credential-helper entries `gh auth setup-git` added | `repown fix`, after showing them; undo: `gh auth setup-git` |
+| gh | its active account; in a terminal, an account gh doesn't list yet is added by `gh auth login` (the terminal is handed to gh) | `repown use --gh` (and `setup` when you say Yes) |
+| Git Credential Manager's store | a new github.com sign-in for the account (`git credential-manager github login --force`; the terminal is handed to GCM) | the guided repair of `repown doctor --online` and setup's last step, when you say Yes |

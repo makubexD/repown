@@ -17,9 +17,12 @@
 import { inspectRepo, inspectAuth, activeAccountLabel, pinsCredential, type AuthState, type RepoState } from '../core/inspect.ts';
 import { loadRegistry, type Account, type Registry } from '../core/registry.ts';
 import type { Result } from '../core/result.ts';
-import { gitFor, type Args } from '../ui/args.ts';
+import { flagBool, gitFor, type Args } from '../ui/args.ts';
+import { askOnline, closingWithOnline } from './doctor-online.ts';
+import type { SignInReport } from '../core/signin-check.ts';
 import { snapshotOf } from '../core/config-snapshot.ts';
 import { parseGitUrl, type GitUrl } from '../core/url.ts';
+import { ownerOfEmail, readMachineDefault, refuseAdvice, withoutEmail, type MachineDefault } from '../core/machine-default.ts';
 import type { Command } from '../ui/command.ts';
 import * as out from '../ui/format.ts';
 
@@ -36,19 +39,38 @@ const MACHINE_FOR_GITHUB = 'This machine, for github.com';
 
 export default {
   summary: 'what serves credentials on this machine, and to whom',
-  examples: ['repown doctor'],
+  options: [
+    { name: 'online', kind: 'boolean', help: 'also ask origin, with a dry-run push that sends nothing, whether it accepts this clone\'s sign-in (uses the network)' },
+  ],
+  examples: ['repown doctor', 'repown doctor --online'],
 
   async run(args: Args): Promise<number> {
     // Read-only: config reads come from one list per scope (ADR-029).
     const git = snapshotOf(gitFor(args));
     const repo = await inspectRepo(git);
     const auth = await inspectAuth(git, probeUrl(repo));
-    const warned = printReport(repo, auth, await loadRegistry());
+    const warned = printReport(repo, auth, await loadRegistry(), await readMachineDefault());
     const found = diagnose(auth, ssoHost(repo));
-    closeDoctor(scoped(repo, found) + warningTally(warned));
-    return found.code;
+    if (!flagBool(args, 'online')) { closeDoctor(scoped(repo, found) + warningTally(warned)); return found.code; }
+    const online = await askOnline(args, repo, pinnedOf);
+    // A repair changed the machine after the offline report: say so rather than repeat it.
+    if (online.repaired) { closeDoctor(closingWithOnline(REPAIRED, online.level === 'fail' ? 1 : 0, online.level, online.remote) + warningTally(warned)); return onlineCode(online.level, 0); }
+    closeDoctor(closingWithOnline(scoped(repo, found), found.code, online.level, online.remote) + warningTally(warned));
+    return onlineCode(online.level, found.code);
   },
 } satisfies Command;
+
+/** The closing line's start once a repair ran: the report above it was read before. */
+export const REPAIRED = 'a repair ran (the report above was read before it; repown doctor shows the state now)';
+
+/** Exit code: a refusal is 1; a check that couldn't run is 3, never a pass's 0 (ADR-032). */
+export const NOT_CHECKED = 3;
+
+function onlineCode(level: SignInReport['level'], offline: number): number {
+  if (level === 'fail') return 1;
+  if (offline !== 0) return offline;
+  return level === 'warn' ? NOT_CHECKED : 0;
+}
 
 export type DoctorAuth = Pick<AuthState, 'gcmPresent' | 'stored' | 'ghPresent' | 'gh' | 'helperIsGcm'>;
 
@@ -290,16 +312,50 @@ function recordedPhrase(row: AccountRow): string {
 }
 
 /** Prints the machine and its accounts; returns how many sources could not be read. */
-function printReport(repo: RepoState, auth: AuthState, registry: Result<Registry>): number {
+function printReport(repo: RepoState, auth: AuthState, registry: Result<Registry>, machine: MachineDefault): number {
   out.heading(DOCTOR_TITLE);
   const unpinned = unpinnedClone(repo);
   if (unpinned) printClone(repo);
   printMachine(auth, unpinned ? MACHINE_FOR_GITHUB : MACHINE);
+  const shell = printDefault(machine, registry);
   // In an unpinned clone the rows are github.com's sign-ins, none of them this clone's.
   const report = accountRows(registry, auth, unpinned ? null : pinnedOf(repo));
   printAccounts(report);
   out.line();
-  return report.warnings.length;
+  return report.warnings.length + shell;
+}
+
+/**
+ * Who a clone repown hasn't pinned commits as (ADR-033): read-only, and the useConfigOnly
+ * advice is printed, never run. Returns how many warnings it printed (the shell's variables).
+ */
+function printDefault(machine: MachineDefault, registry: Result<Registry>): number {
+  out.heading(DEFAULT_HEADING);
+  out.field('user.name', out.printable(machine.name ?? 'none'));
+  out.field('user.email', machine.email ? out.printable(machine.email) + '   (' + emailWhere(machine.emailFile) + ')' : 'none: ' + withoutEmail(machine));
+  if (machine.email && registry.ok) out.field('belongs to', out.printable(ownerOfEmail(machine.email, registry.value) ?? 'no recorded account'));
+  printPush(machine);
+  const advice = refuseAdvice(machine, (path) => out.displayPath(path));
+  if (advice) out.detail(out.printable(advice));
+  for (const [index, rule] of machine.includeIfs.entries()) out.field(index === 0 ? 'includeIf' : '', out.printable(rule.condition + ' -> ' + rule.path));
+  for (const name of machine.env) out.warn('shell', name + ' is set: the guard refuses every push while it is');
+  return machine.env.length;
+}
+
+const DEFAULT_HEADING = "Machine default (who a clone repown hasn't pinned commits and pushes as)";
+
+/** Who such a clone signs in to github.com as, and who clones under an organisation's path do. */
+function printPush(machine: MachineDefault): void {
+  const where = (file: string | null): string => file ? '   (' + out.displayPath(out.printable(file)) + ')' : '';
+  out.field('pushes as', machine.pushUser ? out.printable(machine.pushUser) + ' on github.com' + where(machine.pushFile) : 'none set: the credential helper picks the account');
+  for (const scoped of machine.scopedUsernames) {
+    const said = scoped.overridden ? ', overridden by a later entry' : '';
+    out.field('', 'under ' + out.printable(scoped.url + ': ' + scoped.user) + said + where(scoped.file));
+  }
+}
+
+function emailWhere(file: string | null): string {
+  return file ? out.displayPath(out.printable(file)) : 'set for every git command: -c or GIT_CONFIG_*';
 }
 
 /**
@@ -404,11 +460,19 @@ function ghHelperFiles(auth: AuthState): void {
 }
 
 function diagnoseUnknownHelper(auth: AuthState): Diagnosis {
-  const helper = out.printable(auth.helper ?? 'nothing');
+  if (!auth.helper) return diagnoseNoHelper();
+  const helper = out.printable(auth.helper);
   out.warn('helper', 'github.com is served by "' + helper + '", which repown has no opinion about.');
   out.detail('The per-repository pin (credential.<url>.username) only works if');
   out.detail('that helper honours it.');
   return { code: 0, verdict: unchecked(helper) };
+}
+
+/** Nothing serves github.com, so a push has nothing to sign in with: say so, and the fix. */
+function diagnoseNoHelper(): Diagnosis {
+  out.warn('helper', 'no credential helper serves github.com, so a push has nothing to sign in with.');
+  out.detail('Install Git Credential Manager (Git for Windows includes it), then: git credential-manager configure');
+  return { code: 0, verdict: 'unchecked: no credential helper serves github.com: git credential-manager configure' };
 }
 
 function unchecked(helper: string): string {

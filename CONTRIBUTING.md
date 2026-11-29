@@ -38,7 +38,7 @@ registry. To try them safely, source [demo/setup.sh](demo/setup.sh) in a **new**
 ```
 bash                      # a throwaway shell: setup.sh changes HOME, PATH and the prompt
 source demo/setup.sh      # run from the repository root
-repown                    # a shell function running node src/cli.ts from this clone
+repown status             # bare repown would open guided setup here (ADR-021)
 repown use octocat
 repown guard on
 git commit -qm first --allow-empty && git push -u origin main    # passes
@@ -47,7 +47,8 @@ git push                  # refused: that commit carries another identity
 exit                      # back to your own shell and config
 ```
 
-Skip the first `bash` and `exit` closes the window instead; nothing is lost, since the
+`repown` there is a shell function that runs `node src/cli.ts` from your clone. Skip the
+first `bash` and `exit` closes the window instead; nothing is lost, since the
 sandbox's settings only ever lived in that shell.
 
 Each push also warns `destination not checked`: the origin is a local path, so there is
@@ -93,11 +94,8 @@ with an installed repown.
 - **Keeping `npm test` fast.** `node --test` runs files in parallel and each file's tests in
   order, so one long file sets the wall time: split a file by suite once it passes about
   150 s (`*-helpers.ts` holds what the parts share; a suite split by test keeps its name).
-  The cost per test is process starts, mostly git. Measured on Windows, 8 cores, on
-  2026-10-02: 920 s before, 674 s after splitting the four longest files, 550-580 s after
-  read-only commands read config once per scope (ADR-029), with every test path kept. The
-  suite has grown since: 787-847 s on 2026-10-10/11, bound by how many processes start per
-  second, 90% of them repown's own (ADR-029). `test/spawn-budget.test.ts` fails when `setup`,
+  The cost per test is process starts, mostly git; the measured run times are in ADR-029.
+  `test/spawn-budget.test.ts` fails when `setup`,
   `use` or `status` starts more git processes than its budget: lower a budget when a change
   reads less; raising one needs a reason in ADR-029.
 - **Fake executables.** `gh.exe` and `git-credential-manager.exe` are compiled once per
@@ -139,8 +137,8 @@ and help text in its own file under `src/commands/`, so help can't drift from th
 | Command | Code | Explained in |
 | --- | --- | --- |
 | `repown status` (bare `repown` when stdin or stderr is not a terminal, and inside a clone when stdout is redirected) | `src/commands/status.ts`, `src/commands/start.ts`, `src/ui/dispatch.ts`, `src/core/inspect.ts`, `src/core/push-state.ts`, `src/core/blockers.ts` | [card 5](docs/HOW-IT-WORKS.md#5-check-where-you-are) |
-| Start screen (bare `repown` in a terminal, outside a clone or in a bare repository) | `src/commands/start.ts`, `src/wizard/home-context.ts`, `src/wizard/home-flow.ts`, `src/wizard/home-text.ts`, `src/wizard/home-run.ts`, `src/wizard/setup-flow.ts` and `src/wizard/setup-context.ts` (Record an account asks setup's own steps), `src/wizard/engine.ts`, `src/wizard/clack.ts` (its frame and accents), `src/program.ts` | [card 14](docs/HOW-IT-WORKS.md#14-outside-a-clone) |
-| `repown doctor` | `src/commands/doctor.ts`, `src/core/inspect.ts`, `src/core/credential/gcm.ts`, `src/core/credential/gh.ts` | [card 1](docs/HOW-IT-WORKS.md#1-set-up-the-machine) |
+| Start screen (bare `repown` in a terminal, outside a clone or in a bare repository) | `src/commands/start.ts`, `src/core/machine-default.ts`, `src/wizard/home-context.ts`, `src/wizard/home-flow.ts`, `src/wizard/home-text.ts`, `src/wizard/home-run.ts`, `src/wizard/setup-flow.ts` and `src/wizard/setup-context.ts` (Record an account asks setup's own steps), `src/wizard/engine.ts`, `src/wizard/clack.ts` (its frame and accents), `src/program.ts` | [card 14](docs/HOW-IT-WORKS.md#14-outside-a-clone) |
+| `repown doctor` | `src/commands/doctor.ts`, `src/core/machine-default.ts` (the machine default), `src/commands/doctor-online.ts`, `src/core/signin-check.ts`, `src/core/signin-repair.ts`, `src/commands/signin-guide.ts`, `src/commands/signin-terminal.ts` (the guided repair), `src/core/inspect.ts`, `src/core/credential/gcm.ts`, `src/core/credential/gh.ts` | [card 1](docs/HOW-IT-WORKS.md#1-set-up-the-machine) |
 | `repown fix` | `src/commands/fix.ts`, `src/core/credential/repair.ts` | [card 1](docs/HOW-IT-WORKS.md#1-set-up-the-machine) |
 | `repown reauthor` | `src/commands/reauthor.ts`, `src/core/reauthor.ts`, `src/core/push-destination.ts` | [card 8](docs/HOW-IT-WORKS.md#8-push-refused-and-the-fix) |
 | `repown accounts list`, `repown accounts add`, `repown accounts remove` | `src/commands/accounts.ts`, `src/core/registry.ts`, `src/core/hosts/index.ts` and `src/core/hosts/github.ts` (the profile lookup), `src/core/credential/gh.ts` | [card 2](docs/HOW-IT-WORKS.md#2-remember-an-account), [the registry](docs/CONFIGURATION.md#the-account-registry) |
@@ -149,7 +147,7 @@ and help text in its own file under `src/commands/`, so help can't drift from th
 | `repown guard on`, `repown guard off`, `repown guard status` | `src/commands/guard.ts`, `src/core/guard/hook.ts` | [card 7](docs/HOW-IT-WORKS.md#7-push-what-the-guard-checks), [card 10](docs/HOW-IT-WORKS.md#10-other-hook-tools) |
 | `repown guard check` (the hook calls it) | `src/commands/guard.ts`, `src/core/guard/check.ts` | [card 7](docs/HOW-IT-WORKS.md#7-push-what-the-guard-checks), [card 8](docs/HOW-IT-WORKS.md#8-push-refused-and-the-fix) |
 | `repown scan` | `src/commands/scan.ts`, `src/core/inspect.ts`, `src/core/git.ts` | [card 11](docs/HOW-IT-WORKS.md#11-audit-re-point-move-machines), [JSON](docs/CONFIGURATION.md#scripts-and-ci) |
-| `repown setup` | `src/commands/setup.ts`, `src/core/push-state.ts`, `src/core/blockers.ts`, `src/wizard/setup-run.ts`, `src/wizard/setup-context.ts`, `src/wizard/setup-flow.ts`, `src/wizard/setup-changes.ts`, `src/wizard/engine.ts`, `src/wizard/review-text.ts`, `src/wizard/clack.ts`, `src/wizard/plain.ts`, `src/core/unpushed.ts`, `src/core/push-destination.ts` | [card 13](docs/HOW-IT-WORKS.md#13-guided-setup), [scripts and CI](docs/CONFIGURATION.md#scripts-and-ci) |
+| `repown setup` | `src/commands/setup.ts`, `src/core/push-state.ts`, `src/core/blockers.ts` (what stops the next push), `src/wizard/setup-run.ts`, `src/wizard/setup-context.ts`, `src/wizard/setup-flow.ts`, `src/wizard/setup-changes.ts`, `src/wizard/engine.ts`, `src/wizard/review-text.ts`, `src/wizard/clack.ts`, `src/wizard/plain.ts`, `src/core/unpushed.ts`, `src/core/push-destination.ts`, `src/wizard/setup-signin.ts` and `src/commands/doctor-online.ts` (the closing sign-in check, ADR-032) | [card 13](docs/HOW-IT-WORKS.md#13-guided-setup), [scripts and CI](docs/CONFIGURATION.md#scripts-and-ci) |
 
 Shared by all of them:
 - **Parsing, help and dispatch:** `src/program.ts` (the command table; `src/cli.ts` imports it and starts the program), `src/ui/dispatch.ts`, `src/ui/command.ts`

@@ -477,6 +477,66 @@ describe('start screen, played with key presses', () => {
     });
   });
 
+  test('H22: the Default and Shell rows sit in the frame between Accounts and Clones (ADR-033)', async () => {
+    await withProjects(async (root, box) => {
+      cloneAt(root, 'need');
+      box.writeGlobalConfig('[user]\n\temail = octo-work@example.invalid\n');
+      process.env['GIT_AUTHOR_EMAIL'] = 'octocat@example.invalid';
+      try {
+        const run = await play((prompter) => runHome({ prompter, cwd: root }), [[esc]], { patience: 20_000 });
+        const order = ['Accounts', 'Default', 'Shell', 'Clones'].map((label) => run.screen.indexOf(label + ' '));
+        assert.deepEqual([...order].sort((a, b) => a - b), order, run.screen);
+        assert.ok(order.every((at) => at >= 0), run.screen);
+        const joined = run.screen.replace(/\n│ {13}/g, ' ');
+        assert.match(joined, /^│ {2}Default {4}commits as octo-work@example\.invalid · not a recorded account$/m);
+        assert.match(joined, /^│ {2}Shell {6}GIT_AUTHOR_EMAIL set: the guard refuses pushes while it is/m);
+      } finally {
+        delete process.env['GIT_AUTHOR_EMAIL'];
+      }
+    });
+  });
+
+  // Two real setups: slow under the full suite's load on Windows, so the wait is long.
+  test('H25: Set up the clones your accounts own: Back runs nothing; the run pins each, leaves the rest, and the screen reopens (ADR-034)', { timeout: 400_000 }, async () => {
+    await withProjects(async (root) => {
+      mkdirSync(dirname(registryPath()), { recursive: true });
+      writeFileSync(registryPath(), '{"accounts":{"octocat":{"name":"Octo Cat","email":"octocat@example.invalid"}}}\n');
+      const mine = ['alpha', 'beta'].map((name) => {
+        const dir = cloneAt(root, name);
+        execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/octocat/' + name + '.git'], { cwd: dir });
+        return dir;
+      });
+      const theirs = cloneAt(root, 'theirs');
+      execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/octo-org/theirs.git'], { cwd: theirs });
+      // Another tool's pre-push hook: setup --guard refuses there, writing nothing, and the batch goes on.
+      const hooked = cloneAt(root, 'gamma');
+      execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/octocat/gamma.git'], { cwd: hooked });
+      writeFileSync(join(hooked, '.git', 'hooks', 'pre-push'), '#!/bin/sh\n# another tool\nexit 0\n');
+      // Menu: Set up a clone found here, Set up the clones your accounts own, Record, Remove, Check, Help, Quit.
+      const run = await play((prompter) => runHome({ prompter, cwd: root }), [
+        [down, enter], [enter], [down, enter], [down, enter], [up, enter],
+      ], { patience: 300_000 });
+      assert.equal(run.result, 0, run.screen + run.stderr);
+      const joined = run.screen.replace(/\n│ {2}/g, ' ');
+      assert.match(joined, /These clones will be set up as their owner: the pin, the push guard on, and \(where git supports it\) new branches pushed without -u\./);
+      assert.match(run.screen, /octocat \(3\)/);
+      assert.match(joined, /Not included: 1 owned by someone else, on another host, or by no account repown can read\./);
+      assert.match(run.stderr, /set up 2 of 3 clones; 1 failed$/m);
+      assert.match(run.stderr, /gamma: setup exited 1 \(above\): run repown in it/);
+      assert.match(run.stderr, /the sign-in was not checked online/);
+      for (const dir of mine) {
+        assert.equal(execFileSync('git', ['config', '--local', 'repown.account'], { cwd: dir, encoding: 'utf8' }).trim(), 'octocat');
+        assert.ok(existsSync(join(dir, '.git', 'hooks', 'pre-push')), dir);
+      }
+      assert.throws(() => execFileSync('git', ['config', '--local', 'repown.account'], { cwd: theirs, stdio: 'pipe' }), 'the clone someone else owns is left alone');
+      const frames = run.screen.split('repown · not a clone:');
+      assert.equal(frames.length, 3, run.screen);
+      const again = frames[2]!.replace(/\s*\n│\s+/g, ' ');
+      assert.match(again, /Clones {5}4 below this folder: 2 not set up \(1 owned by your accounts\), 2 set up/);
+      assert.match(again, /○ Set up the clones your accounts own/, 'the one that failed is still offered');
+    });
+  });
+
   test('F2: no empty line between the summary and What next?', async () => {
     await withProjects(async (root) => {
       cloneAt(root, 'need');

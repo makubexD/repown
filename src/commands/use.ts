@@ -302,6 +302,6 @@ async function credentialConcern(account: string, repo: RepoState): Promise<void
   } else if (auth.gcmPresent && auth.stored.ok && !auth.stored.value.includes(account)) {
     out.line();
     out.line('  No stored credential for "' + account + '" yet -- the first push signs in');
-    out.line('  once, then never again. Verify it afterwards: repown doctor');
+    out.line('  once, then never again. To sign in and check now: repown doctor --online');
   }
 }

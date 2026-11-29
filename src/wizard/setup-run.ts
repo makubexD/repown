@@ -228,11 +228,19 @@ async function runGuided(given: Answers, ctx: SetupContext, guided: Guided): Pro
   return runAccepted(outcome.answers, ctx, guided);
 }
 
-/** Already set up: nothing to run, and the sign-in check is still offered (ADR-032). */
+/**
+ * Already set up: nothing to run, and the sign-in check is still offered, as after a run only
+ * with nothing in the way of the next push (ADR-032); the review above listed what is.
+ */
 async function settled({ git, prompter, signIn }: Guided): Promise<number> {
   prompter.outro?.('Nothing changed: this clone was already set up');
   if (!signIn) return 0;
   prompter.close();
+  const first = await firstBlocking(git);
+  if (first) {
+    out.detail(out.marked('warn', process.stderr, 'sign-in not checked online: the next push will fail: ' + printable(first.summary)));
+    return 0;
+  }
   const online = await signInAfterSetup(signIn, git);
   if (online) out.detail(signInLine(online));
   return 0;
@@ -476,6 +484,12 @@ function closing({ account, found }: RunEnd, online: SignInOutcome | null): void
   // A mark pushes the closing words two columns right; the blockers stay two deeper still.
   const indent = useColour(process.stderr) ? '    ' : '  ';
   for (const line of found.flatMap((blocker) => blocker.lines)) out.detail(indent + printable(line));
+}
+
+/** What stops the next push of a settled clone, read now; none without a pinned account. */
+async function firstBlocking(git: Git): Promise<Blocker | undefined> {
+  const account = await git.getConfig('repown.account', 'local');
+  return account ? (await blockersNow(git, account)).find((blocker) => blocker.blocks) : undefined;
 }
 
 /** Re-read after the run: a step may have fixed what the review showed, or not. */

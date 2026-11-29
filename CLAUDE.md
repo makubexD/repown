@@ -18,7 +18,9 @@ Docs, one purpose each:
 - docs/RELEASING.md: how a version reaches npm. CHANGELOG.md: what changed, for users.
 - **docs/decisions/: one ADR per decision, many measured empirically. Read the relevant
   ADR before changing behaviour.** Cite them as `ADR-0NN`. A new decision is a new ADR;
-  a reversed one is superseded, never deleted or rewritten.
+  a reversed one is superseded, never deleted or rewritten. A case a new ADR leaves
+  unmeasured also goes into docs/decisions/README.md's Residual risks.
+- docs/TROUBLESHOOTING.md: every message the user sees, with its fix and its card.
 
 ## Commands
 
@@ -28,8 +30,8 @@ Docs, one purpose each:
     npm run build                        # tsc -> dist/, then type-checks test/ and scripts/ too; the only static check (no lint)
     node src/cli.ts <args>               # run from source, no build needed
 
-Releasing: [docs/RELEASING.md](docs/RELEASING.md). Bump versions only through `npm run release:*`,
-never by editing package.json: the hooks date CHANGELOG.md and the tag must match (ADR-015).
+Releasing: [docs/RELEASING.md](docs/RELEASING.md). Bump versions only through `npm run release:*`
+(or `npm version` for a prerelease, as RELEASING's card 2 says), never by editing package.json: the hooks date CHANGELOG.md and the tag must match (ADR-015).
 
 Developing needs Node 22.18+; the package targets Node 20+ (ADR-010). CI runs Linux,
 Windows and macOS, so watch path separators, `.exe`, `process.platform` and line endings.
@@ -100,6 +102,12 @@ Windows and macOS, so watch path separators, `.exe`, `process.platform` and line
   straight to a URL goes through `rewrittenUrl` (`ls-remote --get-url`), which applies no
   pushInsteadOf: when a pushInsteadOf value prefixes that URL, push-state says it can't tell
   (`rewritable`) rather than copy git's rules (ADR-026).
+- `src/core/blockers.ts` holds what stops the next push, read once and shared by `repown
+  status`, setup's review and settled screen, and setup's closing line (ADR-026). Setup's last
+  step (the online sign-in check) runs only when nothing there blocks.
+- `src/core/reauthor.ts` is the only code that rewrites history: it fetches the destination
+  first, rewrites only what no remote has, writes a `refs/repown/backup/…` ref first, and
+  never pushes (ADR-026).
 - `unpushed.ts` counts against remote-tracking refs, so its rebase advice depends on
   `push-destination.ts`: a push destination no tracking ref reaches is unknown, and the
   rebase is then conditional. `FETCH_HEAD` is no proof of a fetch; a failed one writes it (ADR-025).

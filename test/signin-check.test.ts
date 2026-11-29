@@ -129,9 +129,23 @@ describe('describeSignIn', () => {
     assert.deepEqual(describeSignIn({ kind: 'not-found' }, gcm).fix, ['check the account (repown status), or ask for access']);
   });
 
+  test('rejected or missing where the push URL names the user: remove it, never sign in as it', () => {
+    const url = { ...gcm, account: 'octocat', fromUrl: true };
+    for (const kind of ['rejected', 'no-sign-in'] as const) {
+      assert.deepEqual(describeSignIn({ kind }, url).fix, ['the push URL names octocat, so git signs in as it; remove it (repown status prints the command)']);
+    }
+  });
+
+  test('the pinned account itself in the push URL changes nothing: sign in again as it', () => {
+    const url = { ...gcm, fromUrl: true };
+    assert.deepEqual(describeSignIn({ kind: 'rejected' }, url).fix, ['sign in again:  git credential-manager github login --username octo-work --browser --force']);
+    const said = describeSignIn({ kind: 'denied', as: 'octocat' }, url);
+    assert.deepEqual(said.fix, ['the stored sign-in for octo-work is another account\'s', 'sign in again:  git credential-manager github login --username octo-work --browser --force']);
+  });
+
   test('denied as a username the push URL names: the fix is the URL, never repown use', () => {
     const said = describeSignIn({ kind: 'denied', as: 'octocat' }, { ...gcm, account: 'octocat', fromUrl: true });
-    assert.deepEqual(said.fix, ['the push URL names octocat; remove it (repown status prints the command)']);
+    assert.deepEqual(said.fix, ['the push URL names octocat, so git signs in as it; remove it (repown status prints the command)']);
   });
 
   test('denied as the pinned account itself asks for write access, with no repown use', () => {

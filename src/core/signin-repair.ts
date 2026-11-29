@@ -8,7 +8,7 @@
 
 import { isGcm } from './credential/gcm.ts';
 import { isGh } from './credential/gh.ts';
-import type { SignInContext, SignInVerdict } from './signin-check.ts';
+import { urlNamesOther, type SignInContext, type SignInVerdict } from './signin-check.ts';
 
 export type Repair =
   | { readonly kind: 'fix' }
@@ -30,14 +30,14 @@ export function repairFor(verdict: SignInVerdict, ctx: SignInContext): Repair | 
  */
 function deniedRepair(as: string, ctx: SignInContext): Repair | null {
   const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
-  if (ctx.fromUrl || !ctx.pinned || !as || same(as, ctx.pinned) || !ctx.account) return null;
+  if (urlNamesOther(ctx) || !ctx.pinned || !as || same(as, ctx.pinned) || !ctx.account) return null;
   return same(ctx.account, ctx.pinned) ? signInRepair(ctx) : { kind: 'use', account: ctx.pinned };
 }
 
 function signInRepair(ctx: SignInContext): Repair | null {
   if (isGh(ctx.helper)) return { kind: 'fix' };
-  // A username in the URL is the blocker to remove, never an account to sign in as.
-  return isGcm(ctx.helper) && ctx.github && ctx.account && !ctx.fromUrl ? { kind: 'login', account: ctx.account } : null;
+  // A username in the URL other than the pin is the blocker to remove, never an account to sign in as.
+  return isGcm(ctx.helper) && ctx.github && ctx.account && !urlNamesOther(ctx) ? { kind: 'login', account: ctx.account } : null;
 }
 
 /**

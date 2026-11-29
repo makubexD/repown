@@ -214,7 +214,7 @@ grammar and dispatcher, so `--help` works at every level and exit codes are `0` 
 | `node scripts/release.ts changelog notes [<version>]` | print one version's section on stdout |
 | `node scripts/release.ts check repo [--branch <name>]` | branch, clean tree, level with upstream (runs `git fetch`), Unreleased (default branch: `main`) |
 | `node scripts/release.ts check tag` | HEAD is the `v<version>` tag and tracked files are unchanged (run by `prepublishOnly`) |
-| `node scripts/release.ts check package <file\|->` | read `npm pack --dry-run --json` output (from a file, or `-` for stdin) and check the file list |
+| `node scripts/release.ts check package <file\|->` | read `npm pack [--dry-run] --json` output (from a file, or `-` for stdin) and check the file list |
 
 Every command takes `--cwd <dir>`, and a file argument is resolved against it. A
 `## ` line inside a fenced code block in CHANGELOG.md ends a section early, so keep

@@ -96,9 +96,18 @@ cd ~/code/my-repo
 repown                 # in a terminal: starts the guided setup of this clone
 ```
 
+> 👤 **Only one account?** repown still helps: it pins each clone, so a global identity that
+> changes (an IDE, a CI script, a work email set machine-wide) can't leak into its commits;
+> the guard checks every push; and `repown doctor --online` checks the sign-in. You need
+> only `repown doctor` once and `repown` in each clone.
+
 1. **`repown doctor`, once per machine.** It ends with a verdict:
    - 🟢 `ready: each clone signs in as its own account through Git Credential Manager`
+   - 🟢 `ready · no accounts stored yet: the first push signs in once`
    - 🔴 `1 problem: gh answers git's sign-in requests: run repown fix`
+   - 🟡 `unchecked: repown can't tell whether <helper> honours the per-clone pin` (often
+     macOS's `osxkeychain`, or no helper on Linux: install GCM, then
+     `git credential-manager configure`)
 
    If gh is the helper, or something is missing, see [Troubleshooting](#troubleshooting).
 2. **Clone as usual,** then from inside a new clone just type **`repown`.** That starts
@@ -106,20 +115,22 @@ repown                 # in a terminal: starts the guided setup of this clone
    in first: pick the account that owns it.) It asks how setup should work. Recommended is
    the default. Answers it fills in still appear in the review.
 
-   | Question | Recommended | Step by step | Flag |
-   | --- | --- | --- | --- |
-   | Which account should this clone belong to? | Asked. `repown setup <account>` skips the mode question and uses Recommended, so a recorded account goes straight to the review when nothing else must be asked. A new account also asks where it's hosted, the name and the email. | Asked | `<account>`, `--host`, `--name`, `--email` |
-   | Push through the remote instead of a URL? Asked when the branch pushes to a URL (which can carry its own sign-in) that names the same repository as a remote here. The review shows the key and the remote, never the URL. | Answers Yes without asking | Asked, default Yes | `--repoint` |
-   | Fetch the remote first? Asked when commits by another address wait behind a remote this clone has never fetched, so repown can count which it already has. Prompts are off; a failed fetch is a warning. | Answers Yes without asking | Asked, default Yes | `--fetch` |
-   | Let this clone push to origin's owner? Asked when origin belongs to someone else, like an organisation. | Asked, default Yes. No means the guard refuses pushes there. | Asked, default Yes | `--allow-owner <owner>` |
-   | Turn the guard on? | Answers Yes without asking | Asked | `--guard` |
-   | Push branches without -u? Only on git 2.37+. It sets `push.autoSetupRemote` in this clone only; the guard still checks that first push. | Answers Yes without asking | Asked, default Yes | `--auto-upstream` |
-   | gh. "Switch gh too" makes `gh pr create` match. | Switches without asking when gh already lists the account and the clone is not already pinned to it. A sign-in, which opens a browser, is asked, default No. Skips the question when the clone is already pinned to that account. | Asked | `--gh` |
-   | Take git's sign-ins back from gh? Machine-wide. | Asked, default No. Answer Yes if `repown doctor` said gh is the helper, or pushes from your other account's clones fail. | Asked, default No | `--fix` |
-   | Re-author your unpushed commits by another address as this account? Asked when commits you made before pinning (or an IDE made) carry another email. Only if you made them. It runs last, as `repown reauthor --yes`: it fetches first, rewrites only what no remote has, keeps a backup, and never pushes. | Asked, default No. Enter at the review is Decline when this is a step. | Asked, default No; Enter at the step is Skip | `--reauthor` |
+   Only the questions that apply to this clone are asked:
 
-   Step by step asks every question: `--step-by-step`.
-   `--no-input` asks nothing ([scripts and CI](docs/CONFIGURATION.md#scripts-and-ci)).
+   | Question | Recommended | Flag |
+   | --- | --- | --- |
+   | Which account should this clone belong to? (a new one also asks host, name, email) | Asked | `<account>`, `--host`, `--name`, `--email` |
+   | Let this clone push to origin's owner, such as an organisation? | Asked, default Yes | `--allow-owner <owner>` |
+   | Turn the guard on? · Push branches without `-u`? (git 2.37+) · Push through the remote instead of a URL? · Fetch the remote first? | Yes, without asking | `--guard`, `--auto-upstream`, `--repoint`, `--fetch` |
+   | Switch gh too, so `gh pr create` matches? | Yes without asking when gh lists the account and the clone isn't already pinned to it; a gh sign-in (a browser) is asked, default No | `--gh` |
+   | Take git's sign-ins back from gh? (machine-wide: answer Yes if `repown doctor` said gh is the helper) | Asked, default No | `--fix` |
+   | Re-author your unpushed commits by another address? (only if you made them; runs last, as `repown reauthor --yes`) | Asked, default No | `--reauthor` |
+
+   `repown setup <account>` skips the mode question and uses Recommended, so a recorded
+   account goes straight to the review when nothing else must be asked. Step by step asks
+   every question: `--step-by-step`. `--no-input` asks nothing
+   ([scripts and CI](docs/CONFIGURATION.md#scripts-and-ci)). When each one is asked, and its
+   default: [card 13](docs/HOW-IT-WORKS.md#13-guided-setup).
 
    - **In your first clone,** it lists the accounts it can already see on GitHub (origin's
      owner, gh's accounts, Git Credential Manager's) and suggests origin's owner when that
@@ -166,8 +177,9 @@ repown                 # in a terminal: starts the guided setup of this clone
    `done … · origin accepts the sign-in` only when it passes
    ([card 13](docs/HOW-IT-WORKS.md#13-guided-setup)).
 
-4. **Push.** The first push from each account signs in once: GCM opens a browser, and you
-   sign in as *that* clone's account, not whichever you used last. After that, pushes from
+4. **Push.** The first push from each account signs in once (unless you accepted the
+   sign-in that setup's check offered): GCM opens a browser, and you sign in as *that* clone's account,
+   not whichever you used last. After that, pushes from
    that clone use it without asking. When setup set `push.autoSetupRemote`, the first
    `git push` of a branch without an upstream also creates it on origin. When it did not
    (older git, a version repown could not read, or you answered No), use
@@ -204,8 +216,10 @@ with no account and no flags, and setup opens on this screen, before any questio
 └
 ```
 
-**Done** changes nothing. **Use another account** asks which account this clone should
-use. When gh acts as someone else, a third option is **Sign in to gh as `<account>`** (or
+**Done** changes nothing, then, when nothing blocks the next push, offers the same sign-in
+check as after a run (otherwise it says
+`sign-in not checked online: the next push will fail: …`). **Use another account** asks
+which account this clone should use. When gh acts as someone else, a third option is **Sign in to gh as `<account>`** (or
 **Make `<account>` gh's active account** when gh already lists it) and runs
 `repown use <account> --gh`. With unpushed commits by another address, **Re-author them**
 is offered too (`repown reauthor --yes`). The upstream line shows the tracked branch (for example
@@ -290,31 +304,29 @@ note, not a warning. Every warning it can print:
 | --- | --- | --- | --- | --- |
 | In general | Success | Failure or refusal | Usage error | 130 when setup or the start screen is cancelled |
 | `repown scan` | Whatever it finds (read its output or JSON) | | A missing folder or a bad `--depth` | |
-| `repown setup` | Done, or already set up | Decline, or it can't start | Flags that don't fit, or no terminal without `--no-input` | 130 when cancelled or interrupted; a failing step's own code |
+| `repown setup` | Done, or already set up. A sign-in the last step found refused is said in the closing line, not the exit code | Decline, or it can't start | Flags that don't fit, or no terminal without `--no-input` | 130 when cancelled or interrupted; a failing step's own code |
 | `repown status` | Success. Warnings alone exit 0 | A problem | | |
-| `repown doctor --online` | Ready, and the remote accepts the sign-in | A problem, or the remote refused the sign-in | | 3 when the sign-in couldn't be checked (no network, no commit, no remote) |
+| `repown doctor --online` | Ready, and the remote accepts the sign-in | A problem, or the remote refused the sign-in | | 3 when the sign-in wasn't confirmed: no network, a timeout, no commit, no remote, or an answer repown can't classify (the `WARN` shows git's reason). 1 instead if the offline checks already failed |
 
 Every `setup` case: [Scripts and CI](docs/CONFIGURATION.md#scripts-and-ci).
 
 ## Troubleshooting
 
+Start with `repown` in the clone, `repown doctor`, then `repown doctor --online`. The most
+common cases:
+
 | What happened | What to do |
 | --- | --- |
 | `repown doctor` says gh is the helper | `repown fix` ([card 1](docs/HOW-IT-WORKS.md#1-set-up-the-machine)) |
-| `repown doctor` shows `GCM` … `not found` | install Git Credential Manager ([Install](#install)), then `repown doctor` again |
-| `repown doctor` shows `helper` … `none configured` | `git credential-manager configure`, then `repown doctor` again |
 | A push asked for a password | `repown status` (this clone) or `repown doctor` (this machine): each names the cause (gh as the helper, or no helper) and the fix |
-| A push failed right after signing in (SSO) | [card 6](docs/HOW-IT-WORKS.md#6-commit-and-first-push) |
-| A pinned clone still can't push or pull ("Invalid username or token", "SAML SSO", 403, 404) | `repown doctor --online`: it says whether the token was rejected, needs SSO approval, or belongs to the wrong account, and the command or link that fixes it. In a terminal it offers to run the fix, then checks again |
-| The guard refused a push | it says which commit and the fix. Most often a commit made before pinning: `git commit --amend --reset-author --no-edit` fixes the last one ([card 8](docs/HOW-IT-WORKS.md#8-push-refused-and-the-fix) for older ones, and every other refusal) |
+| A pinned clone still can't push or pull ("Invalid username or token", "SAML SSO", 403, 404) | `repown doctor --online`: it tells a rejected or missing token, an SSO approval, the wrong account, a repository that account can't see, and an SSH key, host key or deploy key problem apart, with the command or link that fixes it. In a terminal it offers to run the fix, then checks again |
+| The guard refused a push: commits by another address | most often made before pinning: `repown reauthor` (fetches, rewrites only what no remote has, keeps a backup, never pushes); for just the last one, `git commit --amend --reset-author --no-edit`. Every other refusal: [card 8](docs/HOW-IT-WORKS.md#8-push-refused-and-the-fix) |
+| The guard said the push goes to another owner (on Azure DevOps, the organisation) | if you're a member or collaborator there: `git config --local --add repown.allowOwner <owner>` |
 | `gh pr create` acts as the wrong account | `gh auth switch -u <account>` when gh lists it, otherwise `repown use <account> --gh` |
-| `git push` says the branch has no upstream | `repown setup --auto-upstream`, or once `git push -u origin <branch>` |
-| The first push opened a browser | Expected, once per account. Git Credential Manager stores it |
-| The guard said the push goes to another owner | if you're a member or collaborator there: `git config --local --add repown.allowOwner <owner>` |
-| The guard said `GH_TOKEN` (or `GITHUB_TOKEN`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_EMAIL`) is set | unset it, then push again: the email variables override the pinned identity, and the token variables make gh serve that token |
-| husky or another tool owns the pre-push hook | have that hook run `repown guard check --remote="$1" --url="$2"`, passing its stdin through; if the hook is committed, make it skip teammates without repown ([card 10](docs/HOW-IT-WORKS.md#10-other-hook-tools)) |
-| An Azure DevOps push is refused as "wrong owner" | the owner there is the organisation: allow it with `git config --local --add repown.allowOwner <organisation>` |
-| "repown cannot be found" on push | [card 12](docs/HOW-IT-WORKS.md#12-uninstall-or-repown-missing) |
+
+📖 Everything else, by the exact message you see (doctor's and status's every line, setup's
+closing line, git's own errors, a missing `repown`, the macOS and Linux helpers):
+[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 A refused push:
 
@@ -356,7 +368,7 @@ $ repown use octocat
 OK    identity   Octo Cat <octocat@users.noreply.github.com>  push-as:octocat
 
   No stored credential for "octocat" yet -- the first push signs in
-  once, then never again. Verify it afterwards: repown doctor
+  once, then never again. To sign in and check now: repown doctor --online
 
   Next: repown guard on    (check every push before it leaves)
 
@@ -392,6 +404,7 @@ want it back: `gh auth setup-git`. Details, and submodules:
 | --- | --- |
 | every scenario, with diagrams | [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) |
 | environment variables, where accounts are kept, per-clone keys, scripts and JSON | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) |
+| what a message means, and the command that fixes it | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) |
 | short answers, and how repown compares with `includeIf`, SSH aliases and `gh auth switch` | [docs/FAQ.md](docs/FAQ.md) |
 | to contribute, see where each feature lives in the code, or try it on throwaway repositories | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | to report a vulnerability privately | [SECURITY.md](SECURITY.md) |

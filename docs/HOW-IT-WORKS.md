@@ -36,6 +36,22 @@ only when you run them: `repown fix` removes gh's helper entries from your git c
 (after showing them), and `repown use --gh` switches gh's active account. The full list:
 [What repown writes](CONFIGURATION.md#what-repown-writes).
 
+### Words used here
+
+| Word | Means |
+| --- | --- |
+| pin, pinned | the clone's own `.git/config` holds an account's name, email and `repown.account`, plus the credential username on GitHub over https. `repown use` writes it ([card 3](#3-pin-a-clone)) |
+| guard | the `pre-push` hook `repown guard on` installs: it refuses a push of someone else's commits, or to the wrong owner ([card 7](#7-push-what-the-guard-checks)) |
+| credential helper | the program git asks for the password or token (`credential.helper`) |
+| Git Credential Manager (GCM) | the credential helper repown relies on: one stored sign-in per account, picked per clone by `credential.<url>.username` |
+| registry | this machine's list of accounts (login, name, email, host), outside every repository ([where](CONFIGURATION.md#the-account-registry)) |
+| push URL | the URL git pushes to (`git remote get-url --push`: `pushurl`, `insteadOf` and `pushInsteadOf` applied) |
+| destination owner | the user or organisation in the push URL; the guard compares it with the clone's account |
+| noreply address | the private address GitHub gives an account, `<id>+<login>@users.noreply.github.com` |
+| blocker | something that will make the next push fail; `status` and setup end `the next push will fail: …` ([card 5](#5-check-where-you-are)) |
+| settled clone | pinned as recorded, with nothing left for setup to do: setup opens on "already set up" ([card 13](#already-set-up)) |
+| Recommended / Step by step | setup's two modes: Recommended fills in what only changes this clone; Step by step asks every question and confirms each command |
+
 ## Find your case
 
 | I want to… / What happened? | Card |
@@ -48,7 +64,12 @@ only when you run them: `repown fix` removes gh's helper entries from your git c
 | Use Azure DevOps, SSH or another host | [3](#3-pin-a-clone) |
 | Work in account X, then Y, then Z | [4](#4-switch-accounts) |
 | Check who I am in this clone | [5](#5-check-where-you-are) |
-| Get asked for a password on push | [1](#1-set-up-the-machine) (gh is the helper), [5](#5-check-where-you-are) (no helper) |
+| Check the sign-in works before pushing | [1](#check-the-sign-in-online) |
+| `repown doctor --online` says FAIL, or exits 3 | [1](#check-the-sign-in-online) |
+| Status says "the push URL signs in as …" | [5](#which-url-names-the-owner-and-signs-in) |
+| Status or setup says "the next push will fail" | [5](#5-check-where-you-are), [13](#run-and-the-closing-lines) |
+| Setup says "sign-in not checked online" | [13](#the-last-step-the-sign-in) |
+| Get asked for a password on push | [1](#1-set-up-the-machine) (gh is the helper), [5](#5-check-where-you-are) (no helper), [1](#check-the-sign-in-online) (check it online) |
 | Do my first push | [6](#6-commit-and-first-push) |
 | Push failed right after signing in (SSO) | [6](#6-commit-and-first-push) |
 | Understand what the guard checks | [7](#7-push-what-the-guard-checks) |
@@ -57,6 +78,7 @@ only when you run them: `repown fix` removes gh's helper entries from your git c
 | Use husky, or another pre-push hook | [10](#10-other-hook-tools) |
 | Audit my clones, re-point one, or move to a new machine | [11](#11-audit-re-point-move-machines) |
 | Uninstall repown, or fix "repown cannot be found" | [12](#12-uninstall-or-repown-missing) |
+| Look up an error message | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
 
 ---
 
@@ -139,9 +161,11 @@ flowchart TD
 | Entries in a file your config includes (`include.path`, e.g. `~/.gitconfig.local`) | nothing extra: `repown fix` edits that file, and its preview names it under each key (`in <file>`) ([ADR-030](decisions/ADR-030-config-reads-follow-include-path.md)) |
 | `GCM` shows `not found` | install [Git Credential Manager](https://github.com/git-ecosystem/git-credential-manager/blob/main/docs/install.md) (Git for Windows includes it), then run `repown doctor` again |
 | `helper` shows `none configured` | `git credential-manager configure` makes GCM git's helper, then run `repown doctor` again |
-| `store  no accounts stored yet` | nothing: expected before the first push |
+| `WARN  store      no accounts stored yet -- the first push will sign in once.` | nothing: expected before the first push |
 
-`doctor` exits 1 only when gh is the helper (or, with `--online`, when origin refuses the sign-in). The closing line is on stderr, after a blank line:
+`doctor` exits 1 when gh is the helper; `--online` adds its own codes
+([below](#check-the-sign-in-online)); every command's exit codes are in the
+[README](../README.md#commands). The closing line is on stderr, after a blank line:
 
 - Git Credential Manager, and the store holds an account: `ready: each clone signs in as its own account through Git Credential Manager`
 - Git Credential Manager, and the store was read and is empty: `ready · no accounts stored yet: the first push signs in once`
@@ -150,66 +174,6 @@ flowchart TD
 
 When the registry, the store or gh could not be read, its WARN is above and the verdict
 adds ` · 1 warning` (or `N warnings`), as status counts its warnings.
-
-🌐 **`repown doctor --online`** checks the sign-in itself. In a clone, it runs one
-`git push --dry-run --no-verify --no-recurse-submodules` of HEAD to the remote a plain
-`git push` uses (origin, unless the branch pushes elsewhere), with every prompt off. That
-signs in exactly as a push would and sends nothing; no hook runs, a submodule's included. A
-read wouldn't do: GitHub answers a read of a public repository without asking for the
-credential ([ADR-031](decisions/ADR-031-doctor-online-asks-origin-with-a-dry-run-push.md)).
-The account named is the username git sends to that remote's push URL: a username in the URL
-itself, else the pinned one ([ADR-032](decisions/ADR-032-repown-guides-the-sign-in-until-origin-accepts.md)).
-`asking origin with a dry-run push…` shows while it waits, and the answer is printed under
-`This clone, asked online`, above the closing line:
-
-| origin said | Line | What to do (printed under it) |
-| --- | --- | --- |
-| accepted, or refused only the ref after signing in | `OK sign-in origin accepts <account>'s sign-in for a push (a dry run: nothing was sent)`; where git sends no username (SSH, a local path, a host repown doesn't pin), `origin accepts a push from this clone …` | nothing |
-| `SAML SSO` | `FAIL` … the organisation enforces SAML SSO, and this sign-in isn't authorised for it | `authorise it:` the link GitHub sent (only when it points at the push URL's host), then `repown doctor --online` |
-| `Invalid username or token`, `Authentication failed` | `FAIL` … the token or password git held was expired, revoked or wrong, and git has asked the helper to forget it | by helper: under gh, `repown fix`; through GCM on github.com, `git credential-manager github login --username <account> --browser --force`; another helper, its own sign-in; none, install GCM |
-| no sign-in stored | `FAIL` … a push would ask for one | the same as a rejected one (a second run after a rejection lands here: git erased the token) |
-| `Permission to … denied to <user>` | `FAIL` … git signed in as `<user>`, not `<account>` | `repown use <account>` where git sends another username; where it already sends the pinned one, the stored sign-in is another account's (sign in again); over SSH, `ssh -T git@<host>` to see the key's account; the same account, ask for write access |
-| `… denied to deploy key` | `FAIL` … the SSH key is a deploy key without write access here | give it write access, or use an account's own key |
-| `Repository not found` | `FAIL` … that account can't see it | `check the account (repown status), or ask for access` |
-| `Permission denied (publickey)` | `FAIL` … refused this machine's SSH key | `ssh -T git@<host>` shows which account the key signs in as |
-| `Host key verification failed` | `FAIL` … ssh doesn't trust the host's key yet | `ssh -T git@<host>` once, to check and trust it |
-| no remote, no commit yet, or the remote unreachable | `WARN sign-in` … not checked, and why | nothing: never reported as a pass |
-
-🛠️ **In a terminal, repown offers the repair and checks again** (ADR-032). After a `FAIL` it
-asks before running the one fix that matches, then asks the remote again, until it accepts,
-you say no (or q, or Ctrl-C), or nothing is left to offer:
-
-```mermaid
-flowchart LR
-  C[dry-run push] -->|accepted| P[OK]
-  C -->|FAIL| O{a repair?}
-  O -->|none| S[advice printed, stop]
-  O -->|gh helper| F[repown fix: preview, asks]
-  O -->|GCM, github.com| L["Sign in to GitHub now?"]
-  O -->|denied, another username| U["Pin the account again now?"]
-  O -->|SSO| W[open the link yourself, press Enter]
-  F --> C
-  L --> C
-  U --> C
-  W --> C
-```
-
-- The GCM sign-in hands the terminal to Git Credential Manager, which opens your browser;
-  repown sees nothing it prints and never reads a credential.
-- `repown fix` and `repown use` run as their own commands. fix shows which entries it
-  removes, and from which file, then asks (default No).
-- The SSO wait repeats as often as you press Enter. Every other repair runs once: if the
-  same failure comes back, repown says the repair didn't help and stops.
-- Without a terminal nothing is offered or awaited: the verdict and its advice are printed.
-
-A `FAIL` makes doctor exit 1, and the closing line adds `· and origin refused the sign-in`
-(or is `1 problem: origin refused the sign-in (above)` when nothing else was wrong). A pass
-adds `· origin accepts the sign-in`, and a warning adds `· sign-in not checked online` and
-makes doctor exit 3 (unless the offline checks already exit 1), so a script never reads a
-skipped check as a pass. Once a repair has run, the closing line starts `a repair ran (the
-report above was read before it; repown doctor shows the state now)`, since the report above
-it is from before.
-Without `--online`, doctor never touches the network.
 
 In a clone repown pins no credential for (an SSH remote, Azure DevOps, another host), the
 report opens with that clone: why origin gets no pin, read from its configured URL, and the
@@ -232,6 +196,113 @@ origin, or one whose origin is a local path, reads as outside a clone.
 
 **Why:** switching gh's account moves the password prompt to your other account's
 clones rather than fixing it ([ADR-001](decisions/ADR-001-credential-manager-not-gh.md)).
+
+#### Check the sign-in online
+
+🌐 **`repown doctor --online`** checks the sign-in itself, once, before you push. Without
+`--online`, doctor never touches the network.
+
+| What it runs | Why |
+| --- | --- |
+| `git push --dry-run --no-verify --no-recurse-submodules --porcelain <remote> HEAD:refs/heads/repown-sign-in-check` | signs in exactly as a push would, and sends nothing |
+| `<remote>` is the one a plain `git push` uses | origin, unless the branch pushes to another remote (a branch that pushes to a URL, or a detached HEAD, asks origin) |
+| `--no-verify`, `--no-recurse-submodules` | no pre-push hook runs, and no submodule is pushed or checked |
+| every prompt off | a missing sign-in is reported, never asked for |
+| a push, not a read | GitHub answers a read of a public repository without asking for the credential ([ADR-031](decisions/ADR-031-doctor-online-asks-origin-with-a-dry-run-push.md)) |
+
+The account named is the username git sends to that remote's push URL: a username in the
+URL itself (it outranks the pin), else the pinned one
+([ADR-032](decisions/ADR-032-repown-guides-the-sign-in-until-origin-accepts.md)). The answer
+is printed under `This clone, asked online`, after `asking <remote> with a dry-run push…`,
+above the closing line:
+
+```
+This clone, asked online
+       asking origin with a dry-run push…
+OK    sign-in    origin accepts octocat's sign-in for a push (a dry run: nothing was sent)
+```
+
+| `<remote>` said | Line | What to do (printed under it) |
+| --- | --- | --- |
+| accepted, or refused only the ref after signing in | `OK    sign-in    <remote> accepts <account>'s sign-in for a push (a dry run: nothing was sent)`; where git sends no username (SSH, a local path, a host repown doesn't pin), `<remote> accepts a push from this clone …` | nothing |
+| `SAML SSO` | `FAIL` … the organisation enforces SAML SSO, and this sign-in isn't authorised for it | `authorise it:  <link>` (the link GitHub sent, only when it points at the push URL's host; otherwise `authorise this sign-in in the organisation's SSO settings`), then `then:  repown doctor --online` |
+| `Invalid username or token`, `Authentication failed` | `FAIL` … the token or password git held was expired, revoked or wrong, and git has asked the helper to forget it | see [sign-in advice](#sign-in-advice-by-case) |
+| no sign-in stored | `FAIL` `<remote>: no sign-in is stored for <account>, so a push would ask for one.` | the same as a rejected one (a second run after a rejection lands here: git erased the token) |
+| `Permission to … denied to <user>` | `FAIL` `<remote> refused the push: git signed in as <user>, not <account>, and <user> can't push here.` (`<user> can't push here.` when it is the pinned account) | see [sign-in advice](#sign-in-advice-by-case) |
+| `… denied to deploy key` | `FAIL` … the SSH key is a deploy key without write access here | give that deploy key write access, or sign in with an account's own key |
+| `Repository not found` | `FAIL` … that account can't see it (the wrong account, or no access) | `check the account (repown status), or ask for access` |
+| `Permission denied (publickey)` | `FAIL` … refused this machine's SSH key | `ssh -T git@<host>` shows which account the key signs in as |
+| `Host key verification failed` | `FAIL` … ssh doesn't trust the host's key yet | `ssh -T git@<host>` once, to check and trust it |
+| no remote, outside a clone | `WARN  sign-in    not checked: --online asks the remote a push goes to, and there is no clone with one here.` | nothing: never reported as a pass |
+| no commit yet | `WARN  sign-in    not checked: there is no commit to try a push with yet. Commit once, then: repown doctor --online` | commit, then run it again |
+| unreachable, timed out, or an answer repown can't classify | `WARN  sign-in    couldn't check the sign-in: <reason>` (git's own reason, or `timed out`) | run it again once the remote can be reached |
+
+##### Sign-in advice, by case
+
+| Case | Advice printed |
+| --- | --- |
+| rejected or none stored, gh is the helper | `gh signs in as its active account; undo it:  repown fix` |
+| rejected or none stored, the push URL names a user other than the pinned account | `the push URL names <user>, so git signs in as it; remove it (repown status prints the command)`; no sign-in command ([card 5](#which-url-names-the-owner-and-signs-in)) |
+| rejected or none stored, Git Credential Manager, github.com | `sign in again:  git credential-manager github login --username <account> --browser --force` (another host: `sign in again through Git Credential Manager; a push in a terminal asks`) |
+| rejected or none stored, another helper | `sign in again through the credential helper (<helper>); a push in a terminal asks` |
+| rejected or none stored, no helper | `no credential helper serves this URL; install Git Credential Manager, then: repown doctor --online` |
+| denied, the push URL names the user | the same `the push URL names <user>, …` line |
+| denied, git sends another username than the pinned one | `use the pinned account:  repown use <account>` |
+| denied, git already sends the pinned username | `the stored sign-in for <account> is another account's`, then the sign-in advice above for its helper |
+| denied, over SSH (git sends no username) | `the SSH key signs in as <user>; see which key:  ssh -T git@<host>` |
+| denied as the pinned account itself, or no account is pinned | `ask the owner for write access` |
+
+**Exit code:** 1 when the remote refuses; 3 when it couldn't confirm (every `WARN` row
+above), so a script never reads a skipped check as a pass; an offline exit 1 wins over 3, and
+after a repair ran the offline code is dropped ([all exit codes](../README.md#commands)).
+
+| Closing line (stderr) | When |
+| --- | --- |
+| `<offline verdict> · <remote> accepts the sign-in` | pass |
+| `<offline verdict> · sign-in not checked online` | a `WARN` row |
+| `1 problem: <remote> refused the sign-in (above)` | a `FAIL`, and nothing offline was wrong |
+| `<offline verdict> · and <remote> refused the sign-in` | a `FAIL`, and the offline checks found a problem too |
+| starts `a repair ran (the report above was read before it; repown doctor shows the state now)` in place of the offline verdict | a repair ran: the report above is from before it |
+
+🛠️ **In a terminal, repown offers the repair and checks again** (ADR-032). After a `FAIL` it
+offers the one repair that matches, runs it on a yes, then asks the remote again, until it
+accepts, you say no (Ctrl-C counts as No; `q` stops the SSO wait), or nothing is left to
+offer:
+
+```mermaid
+flowchart TD
+  C[dry-run push] -->|accepted| P[OK, stop]
+  C -->|FAIL| O{"a repair repown can run?"}
+  O -->|none| S[advice printed, stop]
+  O -->|"the same repair ran already"| H["says that repair didn't help, stop"]
+  O -->|gh is the helper| F["repown fix: previews, asks itself (default No)"]
+  O -->|"rejected or none stored, GCM on github.com;<br/>denied, the pinned username already sent"| L["Sign in to GitHub as the account now?<br/>(default Yes)"]
+  O -->|"denied, another username sent"| U["Pin the account to this clone again now?<br/>(default Yes)"]
+  O -->|SSO| W["open the link yourself, press Enter (q stops)"]
+  F -->|removed| C
+  L -->|Yes, sign-in done| C
+  U -->|Yes, pinned| C
+  W -->|Enter| C
+  F -->|declined| N[stop, no second check]
+  L -->|No| N
+  U -->|No| N
+```
+
+| Repair | Asks | Runs |
+| --- | --- | --- |
+| gh is the helper | nothing first: `repown fix` previews which entries it removes, and from which file, then asks its own question (default No) | `repown fix` |
+| sign in again (rejected or none stored on github.com through GCM; denied while git already sends the pinned username) | `Sign in to GitHub as <account> now? (Git Credential Manager opens your browser)` [Y/n] | `git credential-manager github login`: the terminal goes to GCM, repown sees nothing it prints and never reads a credential |
+| denied, git sends another username | `Pin <account> to this clone again now?` [Y/n] | `repown use <account>` |
+| SSO | `Authorise the sign-in in your browser (the link above), then press Enter to check again; type q to stop.` | nothing: it waits, then checks again |
+
+- No offer for a username in the push URL: that is a blocker to remove, never an account to
+  sign in as.
+- Each repair runs as its own command, never a copy. A repair that doesn't finish (declined,
+  or it fails) stops the loop with no second check.
+- The SSO wait repeats as often as you press Enter. Every other repair runs once: if it comes
+  back, repown says `that repair ran, and the remote still refuses the sign-in; repown won't
+  offer it again. The advice above is what is left.` and stops.
+- Without a terminal nothing is offered or awaited: the verdict and its advice are printed.
 </details>
 
 ### 2. Remember an account
@@ -310,7 +381,7 @@ sequenceDiagram
 | Azure DevOps or another host | identity and guard work; no `push-as:`, and 🟡 `credentials on Azure DevOps are not pinned by repown.` (`on this host` elsewhere) ([ADR-009](decisions/ADR-009-hosts-claim-only-measured.md)). On Azure DevOps the owner is the organisation, so allow it with `repown.allowOwner` |
 | Repo owned by an organisation | 🟡 prints the line that allows it ([card 5](#5-check-where-you-are)) |
 | gh is still the credential helper | 🟡 `fix: repown fix`. Only where `use` pins a credential (GitHub over HTTPS) |
-| No stored credential yet | the first push signs in once ([card 6](#6-commit-and-first-push)). Only where `use` pins a credential: an SSH remote or another host signs in its own way, so neither line is said |
+| No stored credential yet | `No stored credential for "<account>" yet -- the first push signs in once, then never again. To sign in and check now: repown doctor --online` ([card 6](#6-commit-and-first-push), [the online check](#check-the-sign-in-online)). Only where `use` pins a credential: an SSH remote or another host signs in its own way, so neither line is said |
 | Unpushed commits by another address | 🟡 `N commits on <branch> not on any remote are by <addresses>; the guard will refuse them`, then `re-author it` (one commit) or `re-author them` (more): `git rebase <base> --exec "git commit --amend --no-edit --reset-author --allow-empty"`, or `git rebase --root --exec "git commit --amend --no-edit --reset-author --allow-empty"` when that commit has no parent, or pin that address (said only when one address made them all). `<base>` is the short hash of the parent of the oldest of those commits by another address, so your own commits before it are left alone. Up to three addresses, then `and N more`. Exit code unchanged. A detached HEAD says nothing. If those commits can't be read, the warning says so and gives no rebase command. Where no remote-tracking ref reaches the branch's push destination (the remote `git push` with no arguments uses), a line comes first and the rebase becomes conditional. A remote never fetched, or empty, or whose tracking refs can't be read: `origin has no remote-tracking refs, so some of these may already be on it (the guard skips any already on the branch you push to): git fetch origin, then repown use <account> to count again`, then `if origin has none of them, re-author them: …`. A remote that pushes to another URL than it fetches from: `origin pushes to another URL than it fetches from, …`. A remote whose fetch refspecs leave out the branch the push updates (a `--single-branch` clone, a `^refs/heads/<branch>` refspec): `origin's <branch> is not fetched here (remote.origin.fetch leaves it out), …`, with no command, since a fetch would not record it. Tracking refs are looked for where the remote's own refspecs write them. A URL: `this branch pushes to a URL, not a remote, …`, with `git config --local <key> <remote>` and a fetch when a remote has that host and path, and nothing to copy otherwise; the URL is not printed. A name with no remote: `this branch pushes to "<name>", which is not a remote here, …`. Those three continue `if it has none of them, re-author …`. A name starting with `-` gets no command ([ADR-025](decisions/ADR-025-unpushed-advice-behind-an-unknown-destination.md)) |
 
 </details>
@@ -411,7 +482,7 @@ ready: commits and pushes use octocat · gh: optional (see the note above)
 | 🔴 `gh is the git credential helper` | only gh's active account can push | `repown fix` |
 | 🟡 `no credential helper is set` / `cannot tell whether it honours` | a GitHub https clone, and the helper isn't Git Credential Manager | `repown doctor` ([card 1](#1-set-up-the-machine)) |
 | NOTE `gh active as "…"` | the gh CLI would act as another account; git pushes are unaffected. Printed after the identity line, and not counted as a warning | `gh auth switch -u <account>` when that account is signed in to gh; `repown use <account> --gh` when it is not |
-| 🟡 `push …` (first among the warnings) | something will stop the next push: commits by another address the guard will refuse (no remote has them, or another remote has them but the destination lacks them), a sign-in in the push URL, a username in the push URL (git signs in as that user, not the pinned account), an identity or token variable in this shell, `author.email` in config, a destination owner (said once, by the `origin` row when that fires for the same owner; a `pushRemote` owned by someone else is said here too), a later push URL owned by someone else (git pushes to every URL and the guard checks each, so the push would land on one and be refused on the other; with the guard off it goes to both), a branch that pushes straight to a URL a `pushInsteadOf` rule may rewrite, or whose rules can't be read (repown can't tell where it lands; said, never blocking, since the guard checks it at push time), a diverged branch, a detached HEAD. Read only when status finds no problem; a missing upstream stays in the `upstream` field. With the guard off, what only the guard would refuse (commits by another address, an owner, `GH_TOKEN`) says `the guard is off, so …`, counts as a warning, and the clone is still `ready` | the line under it: the `git rebase` advice (or `repown reauthor`), `git config --unset …`, unset the variable, `git pull --rebase`; a sign-in in the push URL: `repown setup --repoint` ([card 8](#8-push-refused-and-the-fix)), or, when a rewrite rule added it, that rule (`git config --show-origin --get-regexp '^url\.'` lists them); a username in the push URL: the `git remote set-url` command it prints that sets the URL without it; a later push URL: the `git config --local --add repown.allowOwner …` it prints |
+| 🟡 `push …` (first among the warnings) | something will stop the next push: a *blocker* (each one, with its fix, under this table). Read only when status finds no problem; a missing upstream stays in the `upstream` field. With the guard off, what only the guard would refuse (commits by another address, an owner, `GH_TOKEN`) says `the guard is off, so …`, counts as a warning, and the clone is still `ready` | the line under it |
 | 🟡 `gh could not be queried` | who `gh pr create` acts as is unknown | `gh auth status` |
 | 🟡 `origin belongs to "octo-org"` | an organisation repository | `git config --local --add repown.allowOwner octo-org` |
 | 🟡 `guard off` | pushes are not checked | `repown guard on` |
@@ -427,6 +498,31 @@ ready: commits and pushes use octocat · gh: optional (see the note above)
 | `upstream none yet: git push -u origin <branch>` | the branch has no upstream | `git push -u origin <branch>` |
 | `upstream set on the first push (push.autoSetupRemote)` | git will set the upstream on the first push | nothing |
 | (no `upstream` field) | detached HEAD, or no remote | nothing |
+
+**The blockers** (`push` lines), in the order status checks them, each with the fix it prints:
+
+| Blocker | Fix printed under it |
+| --- | --- |
+| commits on the branch, by another address, that no remote has (or that another remote has but the destination lacks) | the `git rebase … --exec "git commit --amend --no-edit --reset-author --allow-empty"` advice of [card 3](#3-pin-a-clone), or pin that address; another remote: see `repown.mirrorBranch` |
+| a sign-in (token or password) in the push URL, named by its config key, never shown | `point it back at <remote> with repown setup --repoint` when the branch pushes to a URL setup can repoint ([card 13](#the-questions)) |
+| a username in the push URL that is not the pinned account | `remove it: git remote set-url [--push] <remote> <url without the user>` when one configured key holds that URL; `remove <user>@ from <key>` when that key holds several; when a rewrite rule adds it, `remove the user from the url.<base>.insteadOf or pushInsteadOf rule that adds it (git config --get-regexp "^url[.]" lists them)` ([below](#which-url-names-the-owner-and-signs-in)) |
+| `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_EMAIL`, `GH_TOKEN` or `GITHUB_TOKEN` set in this shell | `(unset it)` |
+| `author.email` or `committer.email` in git config | `git config --unset <key>` |
+| a destination owner other than the account (said once, by the `origin` row, when that fires for the same owner; a `pushRemote` owned by someone else is said here) | `If you belong there: git config --local --add repown.allowOwner <owner>` |
+| a later push URL owned by someone else (git pushes to every URL and the guard checks each, so the push would land on one and be refused on the other; with the guard off it goes to both) | the same `repown.allowOwner` line |
+| a branch that pushes straight to a URL a `pushInsteadOf` rule may rewrite, or whose rules can't be read: repown can't tell where it lands | none: said, never blocking, since the guard checks it at push time |
+| the branch diverged from its tracked ref on the destination | `git pull --rebase` |
+| no upstream where a plain `git push` needs one (setup only; status shows it in the `upstream` field) | the `git push -u …` it needs |
+| a detached HEAD | `git switch` to a branch first |
+
+A username in the push URL, for example:
+
+```
+WARN  push       remote.origin.pushurl names the user octo-work, so git signs in as octo-work for pushes from main, not octocat
+       remove it: git remote set-url --push origin https://github.com/octocat/hello.git
+...
+the next push will fail: the push URL signs in as octo-work
+```
 
 🔴 rows exit 1; 🟡 rows alone exit 0. The NOTE row is not a warning. With no
 problems, stderr ends with `ready: commits and pushes use <account>` where this
@@ -446,6 +542,26 @@ Outside a clone,
 when stdin or stderr is not a terminal. With stdout redirected, and the other two still
 terminals, it prints the top help and exits 0. In a terminal it opens the start screen
 ([card 14](#14-outside-a-clone)). A bare repository takes that same path.
+
+#### Which URL names the owner, and signs in
+
+`status`, `use`, `scan`, setup and the guard read the URL git really pushes to, not the one
+you typed:
+
+| What | Read from |
+| --- | --- |
+| the owner named ("origin's owner", the destination owner), and the host shown with it (`status`'s `(GitHub)`, `scan`'s `host`) | `git remote get-url --push`: `pushurl`, `pushInsteadOf` and `insteadOf` applied, the same URL the pre-push hook gives the guard |
+| several push URLs | the first is named; the guard checks each, so setup and `status` also name any later URL's owner this clone isn't allowed to push to (a `push` blocker) |
+| a push straight to a URL | read after `insteadOf` only; when a `pushInsteadOf` value may rewrite it, no owner is named, and setup and `status` say they can't tell where it lands |
+| a token or password in the push URL (typed, or put there by a rewrite) | found, and named by its config key, never shown (a `push` blocker) |
+| a plain username in the push URL (`https://octo-work@github.com/…`) | it outranks the credential pin: git signs in as that user. When it isn't the pinned account, `status` and setup name it as a `push` blocker, with the command that removes it ([above](#5-check-where-you-are)), and `repown doctor --online` names that user as the account it asks for |
+
+The credential pin follows the same rewrites. `credential.https://github.com.username` is set
+when any URL git fetches or pushes origin with is GitHub over https (`git remote get-url --all`,
+and again with `--push`): an SSH clone that pushes over https is pinned, and a clone whose
+https URL an `insteadOf` sends over SSH is not. The helper `status`, `use`, `doctor` and setup
+judge is the one serving that URL. `repown off` also removes the key of the URLs as configured,
+so a rule added since `use` leaves nothing behind.
 
 </details>
 
@@ -478,7 +594,7 @@ credential isn't authorized for it yet. Authorize it in the organisation's SSO s
 GitHub, then push again. repown can't detect this offline; when Git Credential
 Manager is the helper, `repown doctor` reminds you of this on every run. `repown doctor
 --online` asks: it prints GitHub's authorisation link and, in a terminal, waits while you
-approve it, then asks again ([card 1](#1-set-up-the-machine)).
+approve it, then asks again ([card 1](#check-the-sign-in-online)).
 </details>
 
 ### 7. Push: what the guard checks
@@ -733,9 +849,19 @@ opens on the "already set up" screen, before any question
 **`repown setup`** with no account and no flags does the same. Otherwise it asks how it
 should work, then the questions that mode still needs, shows the commands it will run,
 and runs them.
-Each answer maps to an ordinary command (`accounts add`, `use`, `guard on`, `fix`) or to
-a repo-local git line (`repown.allowOwner` from card 8, or `push.autoSetupRemote`), so
-you can run the same thing yourself. If the clone needs nothing, it says so.
+Each answer maps to an ordinary command (`accounts add`, `use`, `guard on`, `fix`,
+`reauthor`), to `git fetch <remote>`, or to a repo-local git line (`repown.allowOwner` from
+card 8, `push.autoSetupRemote`, or pointing a branch back at its remote), so you can run the
+same thing yourself. If the clone needs nothing, it says so. In a terminal, once nothing
+blocks the next push, it offers to check the sign-in online
+([the last step](#the-last-step-the-sign-in)).
+
+| Jump to | |
+| --- | --- |
+| [The questions](#the-questions) | what it asks, when, and the command each answer becomes |
+| [Already set up](#already-set-up) | the screen a settled clone opens on |
+| [Run, and the closing lines](#run-and-the-closing-lines) | what a run prints, Step by step, Skip and Stop |
+| [The last step: the sign-in](#the-last-step-the-sign-in) | the online check after a run, or after Done |
 
 <details><summary>Show how</summary>
 
@@ -767,7 +893,11 @@ flowchart TD
   D -->|Change an answer, after a question was asked| Q
   K -->|no| V["review: numbered plain steps, each with its command"]
   V -->|Run| SB{"Step by step?"}
-  SB -->|no| C["accounts add → allowOwner → fix → use → guard on → push.autoSetupRemote<br/>stops at the first failure, listing what didn't run"]
+  SB -->|no| C["repoint → fetch → accounts add → allowOwner → fix → use →<br/>guard on → push.autoSetupRemote → reauthor<br/>stops at the first failure, listing what didn't run"]
+  C -->|"all ran, a terminal, nothing blocks the next push,<br/>a commit and a remote"| SI{"Check the sign-in with the remote now?<br/>(default Yes)"}
+  SI -->|Yes| ON["doctor --online's check and guided repair (card 1),<br/>then the closing lines"]
+  SI -->|No| CL["closing lines: sign-in not checked online"]
+  DN -->|"a terminal, nothing blocks the next push,<br/>a commit and a remote"| SI
   SB -->|yes| SC["before each step: what it changes, why, the command<br/>Run this step? Yes / Skip / Stop"]
   SC -->|Yes| C
   SC -->|Skip| SC
@@ -781,6 +911,8 @@ With `--no-input` there is no review and no "already set up" screen: the command
 flags stand for run. A pin that would change nothing is left out, so a settled clone's
 `git config --local --list` stays as it was. The gh advice a review would have shown is
 printed after that run instead, because nothing else says it.
+
+#### The questions
 
 The account question lists the accounts already recorded and the GitHub logins repown can
 already see (origin's owner, gh's accounts, Git Credential Manager's), then **a new
@@ -832,59 +964,6 @@ your own commits ([ADR-005](decisions/ADR-005-guard-opt-in-per-clone.md)). When 
 review takes **Decline**.
 
 Without a terminal (CI, a script): see [Scripts and CI](CONFIGURATION.md#scripts-and-ci).
-
-**"Already set up" is shown only when all of these hold:**
-
-- the clone is pinned to the account you chose, and that pin is not a new account;
-- every key `use` writes holds exactly the recorded value, both in `.git/config` and in
-  what git actually resolves (includes, worktree config, credential entries for the same
-  URL spelt otherwise), so pinning again is left out of the plan;
-- origin's owner is the account, or is already allowed;
-- gh is nowhere in the credential-helper list;
-- this run will not switch or sign in to gh;
-- push branches without `-u` is not something this run will change. Answering No,
-  or never being offered the question (git older than 2.37, or `git --version` could
-  not be read), still counts. The screen then says
-  `optional: push branches without -u: repown setup --auto-upstream` when git could
-  still set it. Recommended answers Yes, so that clone is not already set up until the
-  setting is on. The screen's `upstream` line is the tracked ref (for example
-  `origin/main`) when there is one, otherwise
-  `set on the first push (push.autoSetupRemote)` when that setting is on,
-  otherwise the line is absent. That is what `repown status` shows, except status
-  says `none yet` when neither applies;
-- the guard is already on, or it is not repown's to turn on (another tool owns the
-  hook, or `core.hooksPath` redirects hooks). Recommended would turn an ordinary off
-  guard on, and that clone is not already set up;
-- the plan is empty. A no-op `repown use` is not listed.
-
-With no flags, that screen is the first thing setup shows, using the pinned account
-and Recommended's answers. **Done** changes nothing (exit 0). **Use another account**
-continues at the account question, in Recommended; Back returns to this screen.
-**Sign in to gh as `<account>`** is offered only when gh acts as another account. It
-reviews one step, `repown use <account> --gh`. When gh already lists the account, the
-option is **Make `<account>` gh's active account**. **Re-author them as `<account>`** is
-offered only when unpushed commits carry another address; it reviews one step,
-`repown reauthor --yes`, whose Enter is Decline. **Change an answer** is not on this
-first screen. Step by step can still reach the same screen after its questions, and
-then Change an answer is there.
-
-The owner setup, `status`, `use` and `scan` name ("origin's owner", the destination owner) is read
-from the URL git pushes to, `git remote get-url --push`: `pushurl`, `pushInsteadOf` and
-`insteadOf` applied, the same URL the pre-push hook gives the guard. The host shown with it
-(`status`'s `(GitHub)`, `scan`'s `host`) comes from that same URL. With several push URLs, the
-first is named there; the guard checks each, so setup and `status` also name any later URL's
-owner this clone isn't allowed to push to (the `push` warning). A push straight to a URL is
-read after `insteadOf` only; when a `pushInsteadOf` value may rewrite it, no owner is named and
-setup and `status` say they can't tell where it lands. A token a rewrite puts in the push URL
-is found (the `push` warning's sign-in line); a plain username written there isn't checked
-against the credential pin.
-
-The credential pin follows the same rewrites. `credential.https://github.com.username` is set
-when any URL git fetches or pushes origin with is GitHub over https (`git remote get-url --all`,
-and again with `--push`): an SSH clone that pushes over https is pinned, and a clone whose
-https URL an `insteadOf` sends over SSH is not. The helper `status`, `use`, `doctor` and setup
-judge is the one serving that URL. `repown off` also removes the key of the URLs as configured,
-so a rule added since `use` leaves nothing behind.
 
 **Keys.** ↑/↓ choose, Enter confirms, Esc or Ctrl-C cancels (exit 130; with numbered
 choices, Ctrl-C). Once there is a
@@ -990,7 +1069,85 @@ Its review pins with `repown use octocat` (no `--gh`) and adds, under the steps:
 acts as octo-work, so gh pr create here would act as that account (git pushes are
 unaffected). If you use gh here: gh auth switch -u octocat.`
 
+#### Already set up
+
+**"Already set up" is shown only when all of these hold:**
+
+- the clone is pinned to the account you chose, and that pin is not a new account;
+- every key `use` writes holds exactly the recorded value, both in `.git/config` and in
+  what git actually resolves (includes, worktree config, credential entries for the same
+  URL spelt otherwise), so pinning again is left out of the plan;
+- origin's owner is the account, or is already allowed;
+- gh is nowhere in the credential-helper list;
+- this run will not switch or sign in to gh;
+- push branches without `-u` is not something this run will change. Answering No,
+  or never being offered the question (git older than 2.37, or `git --version` could
+  not be read), still counts. The screen then says
+  `optional: push branches without -u: repown setup --auto-upstream` when git could
+  still set it. Recommended answers Yes, so that clone is not already set up until the
+  setting is on. The screen's `upstream` line is the tracked ref (for example
+  `origin/main`) when there is one, otherwise
+  `set on the first push (push.autoSetupRemote)` when that setting is on,
+  otherwise the line is absent. That is what `repown status` shows, except status
+  says `none yet` when neither applies;
+- the guard is already on, or it is not repown's to turn on (another tool owns the
+  hook, or `core.hooksPath` redirects hooks). Recommended would turn an ordinary off
+  guard on, and that clone is not already set up;
+- the plan is empty. A no-op `repown use` is not listed.
+
+When something still stops the next push, the screen's heading is `Its settings need no change, but the next push will fail:` and the blockers follow; otherwise it is `Nothing needs to change.` Done on the blocked screen then prints `▲ sign-in not checked online: the next push will fail: <first blocker>` instead of offering the check ([the last step](#the-last-step-the-sign-in)).
+
+With no flags, that screen is the first thing setup shows, using the pinned account
+and Recommended's answers. **Done** changes nothing (exit 0). **Use another account**
+continues at the account question, in Recommended; Back returns to this screen.
+**Sign in to gh as `<account>`** is offered only when gh acts as another account. It
+reviews one step, `repown use <account> --gh`. When gh already lists the account, the
+option is **Make `<account>` gh's active account**. **Re-author them as `<account>`** is
+offered only when unpushed commits carry another address; it reviews one step,
+`repown reauthor --yes`, whose Enter is Decline. **Change an answer** is not on this
+first screen. Step by step can still reach the same screen after its questions, and
+then Change an answer is there.
+
+Run it again in a clone that needs nothing, and this is the first screen. If something
+would still make the next push fail, `Nothing needs to change.` becomes `Its settings need
+no change, but the next push will fail:` and the blockers follow.
+
+```
+◇  This clone is already set up ─────────────────────────────────────╮
+│                                                                    │
+│  commits as  Octo Cat <octocat@users.noreply.github.com>           │
+│  pushes as   octocat                                               │
+│  guard       on: every push is checked before it leaves            │
+│  upstream    origin/main                                           │
+│                                                                    │
+│  Nothing needs to change.                                          │
+│                                                                    │
+│  Checked: the settings git uses here are octocat's, as recorded.   │
+│  See it any time: repown status (this clone), repown doctor (this  │
+│  machine)                                                          │
+│                                                                    │
+├────────────────────────────────────────────────────────────────────╯
+│
+◆  What now?
+│  ● Done (change nothing)
+│  ○ Use another account
+│  ↑/↓ to navigate • Enter: confirm
+└
+```
+
+When gh acts as someone else, the box also says
+`If you use gh here, choose "Sign in to gh as octocat" below.`
+(or `Make octocat gh's active account` when gh already lists it).
+
+After **Done**, setup prints `Nothing changed: this clone was already set up`, then goes on
+to [the last step](#the-last-step-the-sign-in).
+
+#### Run, and the closing lines
+
 **Run:** in Recommended, each step prints what it is, then the command and its own output.
+In a terminal, with a commit and a remote and nothing in the way of the next push, the
+sign-in check comes next, and its lines print **before** the closing lines
+([the last step](#the-last-step-the-sign-in)).
 
 ```
 └  Running the commands
@@ -1009,8 +1166,13 @@ OK    guard      on -- every push is checked before it leaves
        step 4 of 4: Push branches without -u: the first push sets the upstream (this clone only)
        $ git config --local push.autoSetupRemote true
 OK    upstream   branches without an upstream push without -u in this clone
+  Check the sign-in with the remote now? (one dry-run push: nothing is sent) [Y/n]
 
-       ✔ done: this clone is set up for octocat
+This clone, asked online
+       asking origin with a dry-run push…
+OK    sign-in    origin accepts octocat's sign-in for a push (a dry run: nothing was sent)
+
+       ✔ done: this clone is set up for octocat · origin accepts the sign-in
        changed in this clone:
          user.name: (added) Octo Cat
          user.email: (added) octocat@example.invalid
@@ -1025,20 +1187,19 @@ OK    upstream   branches without an upstream push without -u in this clone
        check it any time: repown status (this clone), repown doctor (this machine)
 ```
 
-The last line is only when gh still acts as someone else and the review did not already say so. The fix is the one `repown status` prints: `gh auth switch -u <account>` when gh already lists it, otherwise `repown use <account> --gh   (signs <account> in to gh)`. The review says the same thing (`gh still acts as <active>, so gh pr create here would act as that account (git pushes are unaffected). If you use gh here: gh auth switch -u <account>.` when gh already lists it, otherwise `If you use gh here: repown use <account> --gh (signs <account> in to gh).`), and that run does not print it again. With `--no-input` there is no review, so the line after the run is the one place it appears. The first push's sign-in is said by `use` when `use` runs. When the pin is left out and Git Credential Manager's store was read and does not list the account, the review says `No stored credential for <account> yet: the first push signs in once (your browser opens).`
+| Closing line | When |
+| --- | --- |
+| `✔ done: this clone is set up for <account>` | nothing is left in the way of the next push, read again after the run; the sign-in step adds its words ([below](#the-last-step-the-sign-in)) |
+| `▲ set up for <account>; the next push will fail: <first blocker> (and N more below)` | something still blocks the next push; each blocker's lines follow ([the blockers](#5-check-where-you-are), [ADR-026](decisions/ADR-026-setup-says-what-blocks-the-next-push.md)). The review lists them first among its notes |
+| `skipped: <step>` | Step by step only: a step you skipped |
+| `changed in this clone:` | what this run wrote, read before the first step and again after it (also after Stop, or after a step fails) |
+| `changed on this machine:` | an account recorded, or gh's active account switched |
+| `check it any time: repown status (this clone), repown doctor (this machine)` | after a run that finished |
+| `optional, only if you use gh here: <fix>` | one more line after `check it any time…`, only when gh still acts as someone else and the review did not already say so |
 
-`changed in this clone:` is what this run wrote in the clone, read before the first step and again after it (also after Stop, or after a step fails). A key that was unset is `(added)`; one that is gone is `old -> (removed)`. A key that did not change is left out. `repown.allowOwner` lists the values added or removed. The guard is `push guard: off -> on`. Only these config values are shown, never what a credential helper prints. When nothing in the clone changed, that block is the one line `nothing changed in this clone`. A settled clone whose pin was left out still says `done: this clone is set up for <account>`. `done` needs nothing left in the way of the next push, read again after the run: otherwise the line is `set up for <account>; the next push will fail: <first blocker> (and N more below)`, followed by each blocker's lines, and the exit code is unchanged ([ADR-026](decisions/ADR-026-setup-says-what-blocks-the-next-push.md)). Where stderr has colour, `done` leads with a green ✔ and the blocked line with a yellow ▲ (`+` and `!` where Unicode can't be drawn), each blocker sits two columns deeper, and the commands (in the review, on `$ ` lines and under `not run:`) are cyan. Without colour none of that is added ([ADR-027](decisions/ADR-027-the-wizard-decorates-only-where-it-draws-colour.md)). The blockers: commits by another address the guard will refuse (also those another remote has but the push destination lacks), a sign-in carried by the push path (named by config key, never shown), a username in the push URL other than the pinned account, `GIT_AUTHOR_EMAIL` / `GIT_COMMITTER_EMAIL` / `GH_TOKEN` / `GITHUB_TOKEN` set, `author.email` / `committer.email` in config, a destination owner the guard refuses, a branch diverged from its tracked ref on the destination, no upstream where a plain `git push` needs one, and a detached HEAD. The review lists them first among its notes.
+The gh fix is the one `repown status` prints: `gh auth switch -u <account>` when gh already lists it, otherwise `repown use <account> --gh   (signs <account> in to gh)`. The review says the same thing (`gh still acts as <active>, so gh pr create here would act as that account (git pushes are unaffected). If you use gh here: gh auth switch -u <account>.` when gh already lists it, otherwise `If you use gh here: repown use <account> --gh (signs <account> in to gh).`), and that run does not print it again. With `--no-input` there is no review, so the line after the run is the one place it appears. The first push's sign-in is said by `use` when `use` runs. When the pin is left out and Git Credential Manager's store was read and does not list the account, the review says `No stored credential for <account> yet: the first push signs in once (your browser opens).`
 
-🌐 **The last step: the sign-in, asked online** ([ADR-032](decisions/ADR-032-repown-guides-the-sign-in-until-origin-accepts.md)). In a terminal, once nothing blocks the next push (after Run, Step by step, or Done on a settled clone), setup asks `Check the sign-in with the remote now? (one dry-run push: nothing is sent)`, default Yes. Yes runs `repown doctor --online`'s check and its guided repair ([card 1](#1-set-up-the-machine)): the same lines, the same offers. The closing line then says what you have:
-
-```
-       ✔ done: this clone is set up for octocat · origin accepts the sign-in
-       ▲ set up for octocat; origin refused the sign-in (above)
-       ✔ done: this clone is set up for octocat · sign-in not checked online
-       ✔ done: this clone is set up for octocat · sign-in not checked online (no commit to try a push with yet)
-```
-
-A no, or a check that couldn't run, is the third; no commit or no remote yet is the fourth (`no remote to ask yet`). A settled clone's Done says `set up` in place of `done: this clone is set up for <account>`. The exit code stays setup's own ([ADR-026](decisions/ADR-026-setup-says-what-blocks-the-next-push.md)). Under `--no-input`, or without a terminal, setup asks nothing and adds nothing, and makes no network call.
+In `changed in this clone:`, a key that was unset is `(added)`; one that is gone is `old -> (removed)`. A key that did not change is left out. `repown.allowOwner` lists the values added or removed. The guard is `push guard: off -> on`. Only these config values are shown, never what a credential helper prints. When nothing in the clone changed, that block is the one line `nothing changed in this clone`. A settled clone whose pin was left out still says `done: this clone is set up for <account>`. Where stderr has colour, `done` leads with a green ✔ and the blocked line with a yellow ▲ (`+` and `!` where Unicode can't be drawn), each blocker sits two columns deeper, and the commands (in the review, on `$ ` lines and under `not run:`) are cyan. Without colour none of that is added ([ADR-027](decisions/ADR-027-the-wizard-decorates-only-where-it-draws-colour.md)). Neither a blocked closing line nor the sign-in step changes setup's exit code ([all exit codes](../README.md#commands)).
 
 Recording an account is not in the clone. That run adds a separate section:
 
@@ -1089,43 +1250,46 @@ Skip does not run that step. The closing lines name every skipped step, and say 
 
 Stop, or Esc, prints `not run:` and the commands that did not get their turn. Exit 130.
 
-**Already set up:** run it again in a clone that needs nothing. If something would still make the next push fail, `Nothing needs to change.` becomes `Its settings need no change, but the next push will fail:` and the blockers follow.
+#### The last step: the sign-in
+
+🌐 In a terminal, setup ends by offering `repown doctor --online`'s check
+([ADR-032](decisions/ADR-032-repown-guides-the-sign-in-until-origin-accepts.md)). Under
+`--no-input`, or without a terminal, it asks nothing, adds nothing, and makes no network call.
+
+| Situation | What setup does |
+| --- | --- |
+| a run finished (skipped steps included; not after Stop or a failed step), an account is pinned, nothing blocks the next push | asks `Check the sign-in with the remote now? (one dry-run push: nothing is sent) [Y/n]`, default Yes |
+| Done on a [settled clone](#already-set-up), nothing blocks the next push | prints `Nothing changed: this clone was already set up`, then asks the same question |
+| no commit yet, or no remote | doesn't ask; the closing line says why |
+| something blocks the next push | doesn't ask: after a run the closing line is the blocked one; after Done, `▲ sign-in not checked online: the next push will fail: <first blocker>` |
+
+Yes runs doctor --online's check and its guided repair, with the same lines and the same
+offers ([card 1](#check-the-sign-in-online)), printed before the closing lines. The closing
+line then says what you have:
+
+| After a run | After Done on a settled clone | When |
+| --- | --- | --- |
+| `✔ done: this clone is set up for octocat · origin accepts the sign-in` | `✔ set up · origin accepts the sign-in` | the remote accepted |
+| `▲ set up for octocat; origin refused the sign-in (above)` | `▲ origin refused the sign-in (above)` | it still refuses, after any repair |
+| `✔ done: this clone is set up for octocat · sign-in not checked online` | `✔ set up · sign-in not checked online` | you said No, or the check couldn't run (a `WARN`) |
+| `✔ done: … · sign-in not checked online (no commit to try a push with yet)` | `✔ set up · sign-in not checked online (no commit to try a push with yet)` | no commit yet: not asked |
+| `✔ done: … · sign-in not checked online (no remote to ask yet)` | `✔ set up · sign-in not checked online (no remote to ask yet)` | no remote yet: not asked |
+| `▲ set up for octocat; the next push will fail: …` | `▲ sign-in not checked online: the next push will fail: <first blocker>` | something blocks the next push: not asked |
+
+`origin` stands for the remote asked: the one a plain `git push` uses. Done on a settled
+clone, in a terminal:
 
 ```
-◇  This clone is already set up ─────────────────────────────────────╮
-│                                                                    │
-│  commits as  Octo Cat <octocat@users.noreply.github.com>           │
-│  pushes as   octocat                                               │
-│  guard       on: every push is checked before it leaves            │
-│  upstream    origin/main                                           │
-│                                                                    │
-│  Nothing needs to change.                                          │
-│                                                                    │
-│  Checked: the settings git uses here are octocat's, as recorded.   │
-│  See it any time: repown status (this clone), repown doctor (this  │
-│  machine)                                                          │
-│                                                                    │
-├────────────────────────────────────────────────────────────────────╯
-│
-◆  What now?
-│  ● Done (change nothing)
-│  ○ Use another account
-│  ↑/↓ to navigate • Enter: confirm
-└
+└  Nothing changed: this clone was already set up
+  Check the sign-in with the remote now? (one dry-run push: nothing is sent) [Y/n]
+
+This clone, asked online
+       asking origin with a dry-run push…
+OK    sign-in    origin accepts octocat's sign-in for a push (a dry run: nothing was sent)
+       ✔ set up · origin accepts the sign-in
 ```
 
-**Done** writes nothing. **Use another account** asks which account, then the rest of
-Recommended. When gh acts as someone else, a third option is **Sign in to gh as
-octocat** (or **Make octocat gh's active account** when gh already lists it). Choosing
-it reviews `repown use octocat --gh` and nothing else. With unpushed commits by another
-address, **Re-author them as octocat** is offered too, and reviews `repown reauthor --yes`
-alone. The box then says
-`If you use gh here, choose "Sign in to gh as octocat" below.`
-(or `Make octocat gh's active account` when gh already lists it).
-The `upstream` line is the tracked ref (for example `origin/main`) when there is
-one, otherwise `set on the first push (push.autoSetupRemote)` when that setting
-is on, otherwise nothing. `repown status` shows the same value, and adds
-`none yet` when neither applies.
+The check never changes setup's exit code.
 
 </details>
 
@@ -1332,14 +1496,18 @@ gives a tip with an example (`like 1234+octocat@users.noreply.github.com`). Wher
 machine has a default name or address, they add `your default git name here is Octo
 Cat: use it only if this account does too`. Text questions take `<` to go back,
 and the host question has a Back choice; Back on the login returns to the menu. Esc
-still exits 130. An empty login is `a value is required`. Anything outside letters,
-digits and `. _ @ -` is `use letters, digits and . _ @ - only`, and one made only of dots is
-`a login can't be only dots`. A login already
-recorded, in any case, is `"octocat" is already recorded on this machine: use it by
-that name`. When github.com has no account by that login (a typo), or it is an
-organisation, the name question says so first (a login GitHub can't have, with a dot or a
-slash, is named as no account without asking), under its hint and before this machine's
-default name if there is one:
+still exits 130. The login is checked as setup checks it; `accounts add` gives the same
+facts as warnings when typed with flags ([card 2](#2-remember-an-account)):
+
+| You type | It says |
+| --- | --- |
+| nothing | `a value is required` |
+| anything outside letters, digits and `. _ @ -` | `use letters, digits and . _ @ - only` |
+| only dots | `a login can't be only dots` |
+| a login already recorded, in any case | `"octocat" is already recorded on this machine: use it by that name` |
+| a login github.com has no account by (a typo), or an organisation | the name question says so first, under its hint and before this machine's default name (a login GitHub can't have, with a dot or a slash, is named as no account without asking) |
+
+For example:
 
 ```
 ◆  Your name, as your commits show it
@@ -1350,7 +1518,7 @@ default name if there is one:
 │  octocatt
 ```
 
-so Back can fix the login before anything is recorded (an organisation reads
+So Back can fix the login before anything is recorded (an organisation reads
 `octo-org is an organisation on github.com, not an account you sign in as`). A login
 that exists can still be someone else's: when gh or Git Credential Manager is signed in
 as other github.com accounts only, the name question says `signed in as octo-work, not
@@ -1368,12 +1536,10 @@ PowerShell drops a bare one before `repown.ps1` (what npm installs) sees it.
 
 Every command repown prints to copy (here, in setup, and in the advice of `status`, `use`,
 `accounts add` and the guard) pastes the same into sh, bash, dash, zsh, fish, PowerShell and
-cmd: a word no shell treats specially stays bare, anything else is in double quotes. A value
-no quoting keeps literal in all of them (one with `$`, a backtick, `"`, `%`, `!`, a curly
-double quote, a control character or an escaping backslash) gets no command: the advice says
-to do it by hand (`add that owner to repown.allowOwner with git config yourself`), and a
-command repown runs anyway shows `[value not safe to paste]` in its place. Single quotes
-would not do: cmd doesn't read them, and PowerShell runs the rest of POSIX's `'\''` as code.
+cmd: bare, or in double quotes (single quotes would not do in cmd or PowerShell). A value no
+quoting keeps literal in all of them (`$`, a backtick, `"`, `%`, `!`, a curly double quote, a
+control character or an escaping backslash) gets no command: the advice says to do it by
+hand (`add that owner to repown.allowOwner with git config yourself`), and a command repown runs anyway shows `[value not safe to paste]` in its place.
 
 **Remove an account** is offered once an account is recorded, and only when every entry
 in the registry reads (`accounts remove` refuses to rewrite a file it can't fully read).

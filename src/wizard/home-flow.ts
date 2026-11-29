@@ -9,8 +9,9 @@ import { HOME_DEPTH, type HomeClone, type HomeState } from './home-context.ts';
 import {
   CD_NOTE, CHECK_MACHINE, HELPER_LINE, HINT_ACCOUNT, HINT_DOCTOR, HINT_FIX,
   HINT_REMOVE, NONE_RECORDED, NOT_SET_UP, QUIT, RECORD_ACCOUNT, REMOVE_ACCOUNT, SET_UP, SETUP_CLONE, SHOW_HELP, STOP_GH,
-  clonesNone, clonesSome, couldNotRead, moreClones, recordedLine, setupHint, unreadableLine,
+  NO_DEFAULT, clonesNone, clonesSome, couldNotRead, defaultLine, moreClones, recordedLine, setupHint, shellLine, unreadableLine,
 } from './home-text.ts';
+import { ownerOfEmail } from '../core/machine-default.ts';
 import { addAccountArgv, printable, type NewAccount } from './setup-flow.ts';
 
 /** Shown choices. `back` returns to the menu; the others run a command or leave. */
@@ -35,9 +36,21 @@ export interface CloneList {
 }
 
 export function summaryLines(home: HomeState): string[] {
-  const lines = [row('Accounts', accountsText(home.registry)), row('Clones', clonesText(home.clones))];
-  if (home.ghIsHelper) lines.splice(1, 0, row('Helper', HELPER_LINE));
-  return lines;
+  return [
+    row('Accounts', accountsText(home.registry)),
+    ...(home.ghIsHelper ? [row('Helper', HELPER_LINE)] : []),
+    row('Default', defaultText(home)),
+    ...(home.machine.env.length > 0 ? [row('Shell', shellLine(home.machine.env))] : []),
+    row('Clones', clonesText(home)),
+  ];
+}
+
+/** Read-only (ADR-033): the address is the user's own, shown in their own terminal. */
+function defaultText(home: HomeState): string {
+  const { email, useConfigOnly } = home.machine;
+  if (!email) return NO_DEFAULT;
+  const owner = home.registry.ok ? ownerOfEmail(email, home.registry.value) : null;
+  return printable(defaultLine(email, owner, useConfigOnly));
 }
 
 export function homeNote(home: HomeState): string | null {
@@ -96,10 +109,18 @@ function accountsSummary(registry: Registry): string {
   return names.length === 0 ? NONE_RECORDED : recordedLine(names.map(printable));
 }
 
-function clonesText(clones: readonly HomeClone[]): string {
+function clonesText({ clones, registry }: HomeState): string {
   if (clones.length === 0) return clonesNone(HOME_DEPTH);
-  const pending = clones.filter((clone) => !clone.setUp).length;
-  return clonesSome(clones.length, pending, clones.length - pending);
+  const pending = clones.filter((clone) => !clone.setUp);
+  const owned = pending.filter((clone) => ownedBy(clone, registry)).length;
+  return clonesSome(clones.length, pending.length, clones.length - pending.length, owned);
+}
+
+/** The push URL's owner is a recorded account: logins compare without case, as hosts do. */
+function ownedBy(clone: HomeClone, registry: Result<Registry>): boolean {
+  if (!clone.owner || !registry.ok) return false;
+  const owner = clone.owner.toLowerCase();
+  return Object.keys(registry.value.accounts).some((login) => login.toLowerCase() === owner);
 }
 
 function setupItem(home: HomeState): Choice[] {

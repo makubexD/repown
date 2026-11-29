@@ -66,8 +66,21 @@ export function clonesNone(depth: number): string {
   return 'none below this folder (' + depth + ' levels)';
 }
 
-export function clonesSome(total: number, pending: number, ready: number): string {
-  return total + ' below this folder: ' + pending + ' not set up, ' + ready + ' set up';
+export function clonesSome(total: number, pending: number, ready: number, owned = 0): string {
+  const yours = owned > 0 ? ' (' + owned + ' owned by your accounts)' : '';
+  return total + ' below this folder: ' + pending + ' not set up' + yours + ', ' + ready + ' set up';
+}
+
+export const NO_DEFAULT = "none set: a clone repown hasn't pinned has no address to commit with";
+
+/** Who a clone repown hasn't pinned commits as, whose that is, and whether useConfigOnly is off. */
+export function defaultLine(email: string, owner: string | null, useConfigOnly: boolean): string {
+  const whose = owner ? owner + "'s" : 'not a recorded account';
+  return 'commits as ' + email + ' · ' + whose + (useConfigOnly ? '' : ' · useConfigOnly off');
+}
+
+export function shellLine(names: readonly string[]): string {
+  return names.join(', ') + ' set: the guard refuses pushes while ' + (names.length === 1 ? 'it is' : 'they are');
 }
 
 export function setupHint(pending: number, total: number): string {

@@ -31,17 +31,36 @@ describe('start screen', () => {
   });
   afterEach(() => { restore?.(); box.dispose(); });
 
-  test('the read leaves the global user.name and user.email to Record an account, the one action that shows them', async () => {
-    cloneAt(root, 'alpha', true);
-    const trace = join(box.dir, '..', 'trace.log');
-    process.env['GIT_TRACE'] = trace;
+  test('H22 the Default row: who a clone repown hasn\'t pinned commits as, and whose that is (ADR-033)', async () => {
+    box.writeGlobalConfig('[user]\n\temail = octocat@example.invalid\n');
+    assert.equal(shown(await readHome(root), 'Default'), 'Default    commits as octocat@example.invalid · not a recorded account · useConfigOnly off');
+    writeRegistry(JSON.stringify({ accounts: { octocat: { name: 'Octo Cat', email: 'octocat@example.invalid' } } }));
+    box.writeGlobalConfig('[user]\n\temail = octocat@example.invalid\n\tuseConfigOnly = true\n');
+    assert.equal(shown(await readHome(root), 'Default'), 'Default    commits as octocat@example.invalid · octocat\'s');
+  });
+
+  test('H23 no default email, and a variable the guard refuses set in this shell', async () => {
+    box.writeGlobalConfig('');
+    process.env['GH_TOKEN'] = 'ghp_SECRET';
     try {
-      await readHome(root);
+      const home = await readHome(root);
+      assert.equal(shown(home, 'Default'), 'Default    none set: a clone repown hasn\'t pinned has no address to commit with');
+      assert.equal(shown(home, 'Shell'), 'Shell      GH_TOKEN set: the guard refuses pushes while it is');
+      assert.equal(summaryLines(home).join('\n').includes('ghp_SECRET'), false);
     } finally {
-      delete process.env['GIT_TRACE'];
+      delete process.env['GH_TOKEN'];
     }
-    const read = readFileSync(trace, 'utf8').split('\n').filter((line) => /built-in: git config .*user\.(name|email)\b/.test(line));
-    assert.deepEqual(read, []);
+    assert.equal(summaryLines(await readHome(root)).some((line) => line.startsWith('Shell')), false);
+  });
+
+  test('H24 the clones row counts those not set up that a recorded account owns', async () => {
+    writeRegistry(JSON.stringify({ accounts: { octocat: { name: 'Octo Cat', email: 'octocat@example.invalid' } } }));
+    const mine = cloneAt(root, 'mine', false);
+    execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/OctoCat/mine.git'], { cwd: mine });
+    const theirs = cloneAt(root, 'theirs', false);
+    execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/octo-org/theirs.git'], { cwd: theirs });
+    cloneAt(root, 'local', false);
+    assert.equal(shown(await readHome(root), 'Clones'), 'Clones     3 below this folder: 3 not set up (1 owned by your accounts), 0 set up');
   });
 
   test('H5: two clones, one set up and one not, list the unset one first', async () => {
@@ -60,7 +79,7 @@ describe('start screen', () => {
 
   test('H6: no clones below says none, shows the cd note, and offers no setup', async () => {
     const home = await readHome(root);
-    assert.equal(shown(home, 'Clones'), 'Clones     none below this folder (2 levels)');
+    assert.equal(shown(home, 'Clones'), 'Clones     none below this folder (3 levels)');
     assert.equal(homeNote(home), 'cd into a clone (or git clone one), then run repown');
     assert.equal(menuItems(home).some((item) => item.label === 'Set up a clone found here'), false);
   });
@@ -90,10 +109,11 @@ describe('start screen', () => {
     assert.deepEqual(accountChoices(home), []);
   });
 
-  test('H9: dot-directories, node_modules, AppData on Windows, and depth 3 are skipped', async () => {
+  test('H9: dot-directories, node_modules, AppData on Windows, and depth 4 are skipped; depth 3 is found (ADR-033)', async () => {
     cloneAt(join(root, '.hidden'), 'repo', false);
     cloneAt(join(root, 'node_modules'), 'pkg', false);
-    cloneAt(join(root, 'a', 'b'), 'deep', false);
+    cloneAt(join(root, 'a', 'b', 'c'), 'deep', false);
+    cloneAt(join(root, 'x', 'y'), 'three', false);
     cloneAt(join(root, 'visible'), 'repo', false);
     cloneAt(root, 'top', false);
     cloneAt(join(root, 'AppData'), 'repo', false);
@@ -180,8 +200,8 @@ describe('start screen', () => {
     assert.deepEqual(found, [relative(root, app)]);
   });
 
-  test('a refused .git at depth 2 does not open a search at depth 3', async () => {
-    const stuck = join(root, 'level', 'stop');
+  test('a refused .git at depth 3 does not open a search at depth 4', async () => {
+    const stuck = join(root, 'level', 'more', 'stop');
     mkdirSync(join(stuck, '.git'), { recursive: true });
     cloneAt(stuck, 'too-deep', false);
     const found = (await readHome(root)).clones.map((clone) => relative(root, clone.path));
@@ -193,7 +213,7 @@ describe('start screen', () => {
     cloneAt(root, 'decoy', false);
     const home = await readHome(root);
     assert.deepEqual(home.clones, []);
-    assert.equal(shown(home, 'Clones'), 'Clones     none below this folder (2 levels)');
+    assert.equal(shown(home, 'Clones'), 'Clones     none below this folder (3 levels)');
   });
 
   test('a registry key containing ESC or a newline is shown escaped', () => {
@@ -202,7 +222,7 @@ describe('start screen', () => {
       'octo\x1bcat': { name: 'Octo Cat', email: 'octocat@example.invalid' },
     };
     const home: HomeState = {
-      cwd: 'work', registry: ok({ accounts, unreadable: [] }), ghIsHelper: false, clones: [],
+      cwd: 'work', registry: ok({ accounts, unreadable: [] }), ghIsHelper: false, machine: NO_DEFAULT, clones: [],
     };
     const line = shown(home, 'Accounts');
     const escaped = [printable('octo\ncat'), printable('octo\x1bcat')].join(', ');
@@ -221,8 +241,8 @@ describe('start screen', () => {
     const cwd = join('work', 'code');
     const path = join(cwd, 'odd\tname');
     const home: HomeState = {
-      cwd, registry: ok({ accounts: {}, unreadable: [] }), ghIsHelper: false,
-      clones: [{ path, setUp: false }],
+      cwd, registry: ok({ accounts: {}, unreadable: [] }), ghIsHelper: false, machine: NO_DEFAULT,
+      clones: [{ path, setUp: false, owner: null }],
     };
     const [choice] = listedClones(home).clones;
     assert.equal(choice!.value, path);
@@ -298,7 +318,7 @@ function cancelPrompter(intro: (title: string) => void): Prompter {
 }
 
 function emptyRead(cwd: string): Promise<HomeState> {
-  return Promise.resolve({ cwd, registry: ok({ accounts: {}, unreadable: [] }), ghIsHelper: false, clones: [] });
+  return Promise.resolve({ cwd, registry: ok({ accounts: {}, unreadable: [] }), ghIsHelper: false, machine: NO_DEFAULT, clones: [] });
 }
 
 function writeRegistry(raw: string): string {
@@ -308,6 +328,8 @@ function writeRegistry(raw: string): string {
   return path;
 }
 
+const NO_DEFAULT = { name: null, email: null, emailFile: null, useConfigOnly: false, includeIfs: [], env: [] };
+
 function shown(home: Awaited<ReturnType<typeof readHome>>, label: string): string {
   const line = summaryLines(home).find((text) => text.includes(label));
   assert.ok(line, label);
@@ -315,7 +337,7 @@ function shown(home: Awaited<ReturnType<typeof readHome>>, label: string): strin
 }
 
 function keptClones(): string[] {
-  const found = ['top', join('visible', 'repo')];
+  const found = ['top', join('visible', 'repo'), join('x', 'y', 'three')];
   if (process.platform !== 'win32') found.push(join('AppData', 'repo'));
   return found;
 }

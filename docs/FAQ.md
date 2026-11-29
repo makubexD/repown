@@ -56,6 +56,13 @@ can't fetch). The by-hand recipe, and what to do when no remote-tracking ref rea
 destination: [card 8](HOW-IT-WORKS.md#8-push-refused-and-the-fix),
 [ADR-025](decisions/ADR-025-unpushed-advice-behind-an-unknown-destination.md).
 
+**New clones still commit as my work address until I run repown.** `repown doctor` shows it
+(`new clones  of octocat's repositories commit as …`) and prints a rule to paste once: git
+then uses the right identity in any clone of that account's repositories from the first
+commit. repown never writes it for you, because it goes in your global config
+([card 1](HOW-IT-WORKS.md#1-set-up-the-machine),
+[ADR-036](decisions/ADR-036-doctor-says-who-a-new-clone-commits-as.md)).
+
 **I ran `repown setup` again and it said "already set up". Is that right?** Yes: the clone
 already uses that account as recorded, so it opens on that screen and Done changes nothing
 ([what each option does](../README.md#quick-start), [card 13](HOW-IT-WORKS.md#13-guided-setup)).

@@ -106,6 +106,19 @@ Machine default (who a clone repown hasn't pinned commits and pushes as)
   pushes as      octo-work on github.com   (/home/octocat/.gitconfig)
                  under https://github.com/octo-org: octo-org-user   (/home/octocat/.gitconfig)
        optional: to make a clone repown hasn't pinned refuse to commit instead: remove user.email from /home/octocat/.gitconfig, then git config --global user.useConfigOnly true
+  new clones     of octocat's repositories commit as octo-work@example.invalid, not octocat@example.invalid
+       optional: to make them commit as octocat from the first commit (git 2.36 or later):
+         1. create ~/.gitconfig-octocat with:
+              [user]
+                name = Octo Cat
+                email = octocat@example.invalid
+         2. add at the end of /home/octocat/.gitconfig:
+              [includeIf "hasconfig:remote.*.url:https://github.com/octocat/**"]
+                path = ~/.gitconfig-octocat
+              [includeIf "hasconfig:remote.*.url:git@github.com:octocat/**"]
+                path = ~/.gitconfig-octocat
+              [includeIf "hasconfig:remote.*.url:ssh://git@github.com/octocat/**"]
+                path = ~/.gitconfig-octocat
 
 Accounts
   octocat        (this clone)  git: not signed in yet (the first push signs in) · gh: not signed in
@@ -129,6 +142,16 @@ written. It is what
 every clone without a pin of its own commits as, so a work address here reaches personal
 repositories until each is pinned.
 
+**New clones** ([ADR-036](decisions/ADR-036-doctor-says-who-a-new-clone-commits-as.md)). The rule doctor prints makes
+git include the account's identity in any repository whose remote URL starts with that
+account on github.com, so a fresh clone is right from its first commit. Three things to
+know, all measured: git matches the URL **as written** (another case, a `user@` part, a
+port or an `insteadOf` alias is another URL, and such a clone still commits as the default
+until it is pinned); a clone's own pin always wins; and a `gitdir:` folder rule can still
+change the answer for a clone placed under that folder. Add `git config --global
+user.useConfigOnly true` and remove the default address, and every other new clone refuses
+to commit until it is pinned.
+
 | Line | Means |
 | --- | --- |
 | `user.email  <address>   (<file>)` | the default address, and the file it comes from (an included or XDG file is named as itself; `set for every git command: -c or GIT_CONFIG_*` when no file sets it) |
@@ -139,6 +162,9 @@ repositories until each is pinned.
 | `under https://github.com/<org>: <user>   (<file>)` | a username set for an organisation's path: a clone under it that repown hasn't pinned pushes as that user instead. git matches the path, and the last matching entry wins; `, overridden by a later entry` when a path-free one is read after it, so it applies to no clone. A clone's own pin is read after all of these, so it wins (measured) |
 | `optional: to make a clone repown hasn't pinned refuse to commit instead: …` | printed, never run. With a default address that means removing it from its file, then turning on `user.useConfigOnly`: on its own, `useConfigOnly` changes nothing while an address is set |
 | `includeIf  gitdir:~/work/ -> ~/.gitconfig-work` | a folder rule that sets config, often an identity, for clones under it |
+| `new clones  of <login>'s repositories commit as <address>` | one row per recorded account that can be github.com's: who a fresh clone of its repository commits as before repown pins it, as git itself answers for each URL form (`https://github.com/<login>/…`, `git@github.com:<login>/…`, `ssh://git@github.com/<login>/…`), asked from outside any repository ([ADR-036](decisions/ADR-036-doctor-says-who-a-new-clone-commits-as.md)). Nothing to do when it is the account's own address |
+| `new clones  … commit as <other>, not <address>` (or `commit with no address set, not as <address>`), then `optional: to make them commit as <login> from the first commit (git 2.36 or later): …` | such a clone commits as the default, not the account. `, when cloned over ssh` (or `https`) when only that form does. The advice is text to paste, never run: a small file with the account's name and address, and one `includeIf "hasconfig:remote.*.url:…"` section per form, added **at the end of** the file the default comes from (the last value git reads wins). No advice when the default is set for every command: no file outranks that |
+| `new clones  of <login>'s repositories: git could not be asked (<reason>)` | the question failed; nothing is claimed either way |
 | `WARN  shell  GH_TOKEN is set: the guard refuses every push while it is` | one per variable the guard refuses (`GH_TOKEN`, `GITHUB_TOKEN`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_EMAIL`), by name only; it counts in the closing line's `· N warnings` |
 
 | Cell | Means |

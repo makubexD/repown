@@ -474,6 +474,7 @@ describe('repown doctor output', () => {
       field('user.name', 'none'),
       field('user.email', 'none: git makes one up from this machine\'s user and host name'),
       field('pushes as', 'none set: the credential helper picks the account'),
+      field('new clones', "of octocat's repositories commit with no address set, not as octocat@example.invalid"),
       '',
       'Accounts',
       field('octocat', '(this clone)  git: ' + NOT_YET + ' · gh: not signed in'),
@@ -606,6 +607,40 @@ describe('repown doctor output', () => {
       box.writeGlobalConfig('[credential]\n\thelper = manager\n[user]\n\temail = octo-work@example.invalid\n');
       const run = repown(['doctor'], box.dir, doctorEnv(bin));
       assert.ok(run.stdout.includes(field('pushes as', 'none set: the credential helper picks the account')), run.stdout);
+    });
+
+    test('D30 who a new clone of the recorded account commits as, and the rule to paste, after the includeIf rows (ADR-036)', () => {
+      box.writeGlobalConfig('[credential]\n\thelper = manager\n[user]\n\temail = octo-work@example.invalid\n[includeIf "gitdir:~/work/"]\n\tpath = ~/.gitconfig-work\n');
+      const run = repown(['doctor'], box.dir, doctorEnv(bin));
+      assert.equal(run.status, 0, run.stderr);
+      const row = field('new clones', "of octocat's repositories commit as octo-work@example.invalid, not octocat@example.invalid");
+      assert.ok(run.stdout.includes(field('includeIf', 'gitdir:~/work/ -> ~/.gitconfig-work') + '\n' + row + '\n'), run.stdout);
+      const advice = run.stderr.split('\n');
+      const at = advice.indexOf('       optional: to make them commit as octocat from the first commit (git 2.36 or later):');
+      assert.ok(at >= 0, run.stderr);
+      assert.deepEqual(advice.slice(at + 1, at + 8), [
+        '         1. create ~/.gitconfig-octocat with:',
+        '              [user]',
+        '                name = Octo Cat',
+        '                email = octocat@example.invalid',
+        '         2. add at the end of ' + displayPath(process.env['GIT_CONFIG_GLOBAL']!) + ':',
+        '              [includeIf "hasconfig:remote.*.url:https://github.com/octocat/**"]',
+        '                path = ~/.gitconfig-octocat',
+      ]);
+      assert.equal(closing(run.stderr), READY, 'a report, never a warning (ADR-011)');
+    });
+
+    test('D31 D32 an account whose new clones already commit as it gets the row and no advice', () => {
+      box.writeGlobalConfig('[credential]\n\thelper = manager\n[user]\n\temail = octocat@example.invalid\n');
+      const run = repown(['doctor'], box.dir, doctorEnv(bin));
+      assert.ok(run.stdout.includes(field('new clones', "of octocat's repositories commit as octocat@example.invalid")), run.stdout);
+      assert.doesNotMatch(run.stderr, /to make them commit as/);
+    });
+
+    test('D33 a registry that could not be read prints no new clones row: nothing reads as covered', () => {
+      writeFileSync(registryPath(), '{');
+      const run = repown(['doctor'], box.dir, doctorEnv(bin));
+      assert.doesNotMatch(run.stdout + run.stderr, /new clones|to make them commit as/);
     });
 
     test('a variable the guard refuses, set in this shell, is a warning by name, never its value', () => {

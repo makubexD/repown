@@ -35,7 +35,7 @@ See [SPEC.md](../SPEC.md).
       and the rule and file to print for the rest (pure; built with `copyableCommand` where
       a command is shown). Tests D30-D33.
       Docs: none yet.
-- [ ] 8. `repown doctor` prints it in the Machine default section.
+- [x] 8. `repown doctor` prints it in the Machine default section.
       Docs: HOW-IT-WORKS doctor card, TROUBLESHOOTING (the new lines), FAQ ("new clones
       still commit as my work address").
 - [ ] 9. The start screen's `Default` row points at `repown doctor` (H30).

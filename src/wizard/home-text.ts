@@ -6,6 +6,22 @@ import { displayPath } from '../ui/format.ts';
 export const WHAT_NEXT = 'What next?';
 export const WHICH_CLONE = 'Which clone?';
 export const SETUP_CLONE = 'Set up a clone found here';
+export const BATCH_SETUP = 'Set up the clones your accounts own';
+export const BATCH_SURE = 'Set them up?';
+export const BATCH_INTRO = 'These clones will be set up as their owner: the pin, and the push guard on.';
+export const BATCH_EACH = 'Each runs: repown setup <account> --guard --no-input';
+
+export function batchHint(count: number): string {
+  return count + (count === 1 ? ' clone' : ' clones') + ', as their owner';
+}
+
+export function batchRun(count: number): string {
+  return 'Set up ' + count + (count === 1 ? ' clone' : ' clones');
+}
+
+export function batchLeftOut(count: number): string {
+  return 'Not included: ' + count + ' owned by someone else, on another host, or with no remote. Set each up on its own.';
+}
 export const STOP_GH = 'Stop gh serving credentials';
 export const RECORD_ACCOUNT = 'Record an account';
 export const REMOVE_ACCOUNT = 'Remove an account';

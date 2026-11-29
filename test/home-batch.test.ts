@@ -1,0 +1,112 @@
+// The start screen's batch setup, pure parts (ADR-034): which clones, the review, each
+// clone's command, the summary. The run itself is played in wizard-screens.test.ts.
+
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { ok, err } from '../src/core/result.ts';
+import type { HomeClone, HomeState } from '../src/wizard/home-context.ts';
+import { MENU, batchArgv, batchReview, batchSummary, menuItems, ownedPending } from '../src/wizard/home-flow.ts';
+import { parseArgs } from '../src/ui/args.ts';
+import { specFor } from '../src/ui/command.ts';
+import setupCommand from '../src/commands/setup.ts';
+
+const NO_DEFAULT = { name: null, email: null, emailFile: null, useConfigOnly: false, emailVariable: false, includeIfs: [], env: [], pushUser: null, pushFile: null, scopedUsernames: [] };
+const CWD = join('work', 'code');
+const ACCOUNTS = { OctoCat: { name: 'Octo Cat', email: 'octocat@example.invalid' }, 'octo-work': { name: 'Octo Work', email: 'octo-work@example.invalid', host: 'github' } };
+
+function clone(name: string, setUp: boolean, owner: string | null, ownerHost: string | null = owner ? 'github' : null): HomeClone {
+  return { path: join(CWD, name), setUp, owner, ownerHost };
+}
+
+function home(clones: readonly HomeClone[], registry: HomeState['registry'] = ok({ accounts: ACCOUNTS, unreadable: [] })): HomeState {
+  return { cwd: CWD, registry, ghIsHelper: false, machine: NO_DEFAULT, clones };
+}
+
+const MIXED = home([
+  clone('zeta', false, 'octocat'),
+  clone('alpha', false, 'octo-work'),
+  clone('done', true, 'octocat'),
+  clone('theirs', false, 'octo-org'),
+  clone('local', false, null),
+  clone('lab', false, 'octo-work', 'gitlab'),
+]);
+
+describe('ownedPending', () => {
+  test('clones not set up whose owner is a recorded account on that host, as the account is recorded, in path order', () => {
+    assert.deepEqual(ownedPending(MIXED), [
+      { path: join(CWD, 'alpha'), account: 'octo-work' },
+      { path: join(CWD, 'zeta'), account: 'OctoCat' },
+    ]);
+  });
+
+  test('none when the registry could not be read', () => {
+    assert.deepEqual(ownedPending(home(MIXED.clones, err('could not read'))), []);
+  });
+});
+
+describe('the menu item', () => {
+  test('after Set up a clone found here, only when an owned clone is not set up', () => {
+    const items = menuItems(MIXED);
+    const at = items.findIndex((item) => item.value === MENU.batch);
+    assert.equal(items[at - 1]?.value, MENU.setup);
+    assert.equal(items[at]!.label, 'Set up the clones your accounts own');
+    assert.equal(items[at]!.hint, '2 clones, as their owner');
+    assert.equal(menuItems(home([clone('done', true, 'octocat'), clone('theirs', false, 'octo-org')])).some((item) => item.value === MENU.batch), false);
+  });
+});
+
+describe('batchReview', () => {
+  test('what will happen, by account, the command, and what is left out', () => {
+    assert.deepEqual(batchReview(MIXED), [
+      'These clones will be set up as their owner: the pin, and the push guard on.',
+      '  octo-work (1)',
+      '    alpha',
+      '  OctoCat (1)',
+      '    zeta',
+      'Each runs: repown setup <account> --guard --no-input',
+      'Not included: 3 owned by someone else, on another host, or with no remote. Set each up on its own.',
+    ]);
+  });
+
+  test('a long list shows 20 per account, then a count', () => {
+    const many = home(Array.from({ length: 23 }, (_, index) => clone('c' + String(index).padStart(2, '0'), false, 'octocat')));
+    const lines = batchReview(many);
+    assert.equal(lines.filter((line) => line.startsWith('    c')).length, 20);
+    assert.ok(lines.includes('    and 3 more'), lines.join('\n'));
+  });
+});
+
+describe('batchArgv', () => {
+  test("setup's own flags, the clone by --cwd, and -- before the account", () => {
+    const argv = batchArgv({ path: join(CWD, 'alpha'), account: '-odd' });
+    assert.deepEqual(argv, ['setup', '--guard', '--no-input', '--cwd=' + join(CWD, 'alpha'), '--', '-odd']);
+    const parsed = parseArgs(argv.slice(1), specFor(setupCommand));
+    assert.ok(parsed.ok);
+    assert.deepEqual(parsed.value.positional, ['-odd']);
+  });
+});
+
+describe('batchSummary', () => {
+  test('the counts, then each clone with something in the way, then each that failed', () => {
+    const lines = batchSummary([
+      { path: join(CWD, 'alpha'), code: 0, blocker: null },
+      { path: join(CWD, 'beta'), code: 0, blocker: '2 commits by another address' },
+      { path: join(CWD, 'gamma'), code: 1, blocker: null },
+    ], CWD);
+    assert.deepEqual(lines, [
+      'set up 3 clones: 1 ready, 1 with something in the way of the next push, 1 failed',
+      'beta: the next push will fail: 2 commits by another address (run repown in it)',
+      'gamma: setup exited 1 (above)',
+    ]);
+  });
+
+  test('all ready is one line', () => {
+    assert.deepEqual(batchSummary([{ path: join(CWD, 'alpha'), code: 0, blocker: null }], CWD), ['set up 1 clone: 1 ready']);
+  });
+
+  test('a clone path with a control character is shown escaped', () => {
+    const [, line] = batchSummary([{ path: join(CWD, 'odd\tname'), code: 1, blocker: null }], CWD);
+    assert.equal(/[\x00-\x1f]/.test(line!), false);
+  });
+});

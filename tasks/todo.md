@@ -16,7 +16,7 @@ See [SPEC.md](../SPEC.md).
 - [x] 2. `home-flow.ts`: split the clones not set up into owned and others (pure, from
       `HomeClone.owner`/`ownerHost` and the registry). Tests in `test/home.test.ts` (H26-H28).
       Docs: none yet.
-- [ ] 3. `home-text.ts`: the `Clones` lines and the menu hint; today's row when nothing is
+- [x] 3. `home-text.ts`: the `Clones` lines and the menu hint; today's row when nothing is
       owned. Update H24 and the H25 assertion in `test/wizard-screens.test.ts`.
       Docs: HOW-IT-WORKS start screen card (both sample screens and the row table).
 - [ ] 4. Set up a clone found here lists owned clones first, with the owning account (H29),

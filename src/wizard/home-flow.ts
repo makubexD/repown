@@ -10,7 +10,7 @@ import {
   BATCH_EACH, BATCH_INTRO, BATCH_SETUP, BATCH_SIGNIN, batchConflicted, batchHint, batchLeftOut,
   CD_NOTE, CHECK_MACHINE, HELPER_LINE, HINT_ACCOUNT, HINT_DOCTOR, HINT_FIX,
   HINT_REMOVE, NONE_RECORDED, NOT_SET_UP, QUIT, RECORD_ACCOUNT, REMOVE_ACCOUNT, SET_UP, SETUP_CLONE, SHOW_HELP, STOP_GH,
-  clonesNone, clonesSome, couldNotRead, defaultLine, moreClones, recordedLine, setupHint, shellLine, unreadableLine,
+  clonesNone, clonesOthers, clonesOwned, clonesReady, clonesSome, couldNotRead, defaultLine, moreClones, recordedLine, setupHint, shellLine, unreadableLine,
 } from './home-text.ts';
 import { ownerOfEmail, withoutEmail } from '../core/machine-default.ts';
 import { addAccountArgv, printable, type NewAccount } from './setup-flow.ts';
@@ -42,7 +42,7 @@ export function summaryLines(home: HomeState): string[] {
     ...(home.ghIsHelper ? [row('Helper', HELPER_LINE)] : []),
     row('Default', defaultText(home)),
     ...(home.machine.env.length > 0 ? [row('Shell', shellLine(home.machine.env))] : []),
-    row('Clones', clonesText(home)),
+    ...clonesLines(home),
   ];
 }
 
@@ -228,11 +228,14 @@ export function pendingSplit({ clones, registry }: HomeState): PendingSplit {
   return { owned, others: pending.length - owned };
 }
 
-function clonesText(home: HomeState): string {
-  const { clones } = home;
-  if (clones.length === 0) return clonesNone(HOME_DEPTH);
+/** One row while nothing is owned, as before ADR-035; otherwise a line per group that has any. */
+function clonesLines(home: HomeState): string[] {
+  const total = home.clones.length;
+  if (total === 0) return [row('Clones', clonesNone(HOME_DEPTH))];
   const { owned, others } = pendingSplit(home);
-  return clonesSome(clones.length, owned + others, clones.length - owned - others, owned);
+  const ready = total - owned - others;
+  if (owned === 0) return [row('Clones', clonesSome(total, others, ready))];
+  return [row('Clones', clonesReady(total, ready)), row('', clonesOwned(owned)), ...(others > 0 ? [row('', clonesOthers(others))] : [])];
 }
 
 /**
@@ -249,8 +252,8 @@ function ownerAccount(clone: HomeClone, registry: Result<Registry>): string | nu
 
 function setupItem(home: HomeState): Choice[] {
   if (home.clones.length === 0) return [];
-  const pending = home.clones.filter((clone) => !clone.setUp).length;
-  return [{ value: MENU.setup, label: SETUP_CLONE, hint: setupHint(pending, home.clones.length) }];
+  const { owned, others } = pendingSplit(home);
+  return [{ value: MENU.setup, label: SETUP_CLONE, hint: setupHint(owned, others, home.clones.length) }];
 }
 
 /** Only when every entry reads: accounts remove refuses to rewrite a file it can't fully read. */

@@ -60,16 +60,44 @@ describe('start screen', () => {
     assert.equal(shown(await readHome(root), 'Default'), 'Default    none set: useConfigOnly is on, so a clone repown hasn\'t pinned can\'t commit');
   });
 
-  test('H24 the clones row counts those not set up that a recorded account owns', async () => {
+  test('H26 the clones row says what is set up, what a recorded account owns and is not, and the rest, each on its own line (ADR-035)', async () => {
     writeRegistry(JSON.stringify({ accounts: { octocat: { name: 'Octo Cat', email: 'octocat@example.invalid' } } }));
     const mine = cloneAt(root, 'mine', false);
     execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/OctoCat/mine.git'], { cwd: mine });
     const theirs = cloneAt(root, 'theirs', false);
     execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/octo-org/theirs.git'], { cwd: theirs });
     cloneAt(root, 'local', false);
-    assert.equal(shown(await readHome(root), 'Clones'), 'Clones     3 below this folder: 3 not set up (1 owned by your accounts), 0 set up');
+    cloneAt(root, 'ready', true);
+    const home = await readHome(root);
+    assert.deepEqual(clonesRows(home), [
+      'Clones     4 below this folder: 1 set up',
+      '           1 to set up: owned by your accounts',
+      '           2 others: owned by no recorded account',
+    ]);
+    assert.equal(menuItems(home).find((item) => item.label === 'Set up a clone found here')?.hint, '1 yours, 2 others');
+  });
+
+  test('H27 with nothing owned the row is as it was: an account recorded for another host owns nothing here', async () => {
     writeRegistry(JSON.stringify({ accounts: { octocat: { name: 'Octo Cat', email: 'octocat@example.invalid', host: 'gitlab' } } }));
-    assert.equal(shown(await readHome(root), 'Clones'), 'Clones     3 below this folder: 3 not set up, 0 set up', 'an account recorded for another host owns nothing here');
+    const mine = cloneAt(root, 'mine', false);
+    execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/OctoCat/mine.git'], { cwd: mine });
+    cloneAt(root, 'local', false);
+    const home = await readHome(root);
+    assert.deepEqual(clonesRows(home), ['Clones     2 below this folder: 2 not set up, 0 set up']);
+    assert.equal(menuItems(home).find((item) => item.label === 'Set up a clone found here')?.hint, '2 not set up');
+  });
+
+  test('H28 no others line when every clone not set up is owned, and one other is said in the singular', async () => {
+    writeRegistry(JSON.stringify({ accounts: { octocat: { name: 'Octo Cat', email: 'octocat@example.invalid' } } }));
+    const mine = cloneAt(root, 'mine', false);
+    execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/octocat/mine.git'], { cwd: mine });
+    const owned = await readHome(root);
+    assert.deepEqual(clonesRows(owned), ['Clones     1 below this folder: 0 set up', '           1 to set up: owned by your accounts']);
+    assert.equal(menuItems(owned).find((item) => item.label === 'Set up a clone found here')?.hint, '1 yours');
+    cloneAt(root, 'local', false);
+    const mixed = await readHome(root);
+    assert.equal(clonesRows(mixed)[2], '           1 other: owned by no recorded account');
+    assert.equal(menuItems(mixed).find((item) => item.label === 'Set up a clone found here')?.hint, '1 yours, 1 other');
   });
 
   test('H5: two clones, one set up and one not, list the unset one first', async () => {
@@ -343,6 +371,12 @@ function shown(home: Awaited<ReturnType<typeof readHome>>, label: string): strin
   const line = summaryLines(home).find((text) => text.includes(label));
   assert.ok(line, label);
   return line;
+}
+
+/** The Clones row and the lines that continue it. */
+function clonesRows(home: HomeState): string[] {
+  const lines = summaryLines(home);
+  return lines.slice(lines.findIndex((text) => text.startsWith('Clones')));
 }
 
 function keptClones(): string[] {

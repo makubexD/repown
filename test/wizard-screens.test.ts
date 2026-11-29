@@ -532,7 +532,7 @@ describe('start screen, played with key presses', () => {
       const frames = run.screen.split('repown · not a clone:');
       assert.equal(frames.length, 3, run.screen);
       const again = frames[2]!.replace(/\s*\n│\s+/g, ' ');
-      assert.match(again, /Clones {5}4 below this folder: 2 not set up \(1 owned by your accounts\), 2 set up/);
+      assert.match(again, /Clones {5}4 below this folder: 2 set up 1 to set up: owned by your accounts 1 other: owned by no recorded account/);
       assert.match(again, /○ Set up the clones your accounts own/, 'the one that failed is still offered');
     });
   });

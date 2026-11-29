@@ -91,9 +91,27 @@ export function clonesNone(depth: number): string {
   return 'none below this folder (' + depth + ' levels)';
 }
 
-export function clonesSome(total: number, pending: number, ready: number, owned = 0): string {
-  const yours = owned > 0 ? ' (' + owned + ' owned by your accounts)' : '';
-  return total + ' below this folder: ' + pending + ' not set up' + yours + ', ' + ready + ' set up';
+/** The Clones row while no recorded account owns a clone not set up (or none could be read). */
+export function clonesSome(total: number, pending: number, ready: number): string {
+  return total + ' below this folder: ' + pending + ' not set up, ' + ready + ' set up';
+}
+
+/** The Clones row once a recorded account owns one (ADR-035); the lines below it say the rest. */
+export function clonesReady(total: number, ready: number): string {
+  return total + ' below this folder: ' + ready + ' set up';
+}
+
+export function clonesOwned(owned: number): string {
+  return owned + ' to set up: owned by your accounts';
+}
+
+/** Said as what repown knows: an unrecorded account's, an organisation's, or no remote at all. */
+export function clonesOthers(others: number): string {
+  return othersCount(others) + ': owned by no recorded account';
+}
+
+function othersCount(others: number): string {
+  return others === 1 ? '1 other' : others + ' others';
 }
 
 /**
@@ -109,8 +127,10 @@ export function shellLine(names: readonly string[]): string {
   return names.join(', ') + ' set: the guard refuses pushes while ' + (names.length === 1 ? 'it is' : 'they are');
 }
 
-export function setupHint(pending: number, total: number): string {
-  return pending > 0 ? pending + ' not set up' : total + ' set up';
+/** `owned` and `others` are the clones not set up (ADR-035); with nothing owned, the plain count. */
+export function setupHint(owned: number, others: number, total: number): string {
+  if (owned === 0) return others > 0 ? others + ' not set up' : total + ' set up';
+  return owned + ' yours' + (others > 0 ? ', ' + othersCount(others) : '');
 }
 
 export function moreClones(count: number): string {

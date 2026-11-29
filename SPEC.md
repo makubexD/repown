@@ -46,8 +46,8 @@ Today, on the machine ADR-033 measured:
 Decided: one line per group, a group with nothing left out:
 
     Clones     59 below this folder: 5 set up
-               13 to set up: your accounts own them
-               41 others: no recorded account owns them
+               13 to set up: owned by your accounts
+               41 others: owned by no recorded account
 
 - "Others" is said as what repown knows (no recorded account owns the push URL), never as
   "not yours": an unrecorded account or an organisation you push to lands there too.

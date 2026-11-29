@@ -1381,10 +1381,12 @@ setting ([ADR-027](decisions/ADR-027-the-wizard-decorates-only-where-it-draws-co
 │  Accounts   2 recorded: octo-work, octocat
 │  Helper     gh serves git's credentials: run repown fix
 │  Default    commits as octo-work@example.invalid · octo-work's
-│  Clones     3 below this folder: 2 not set up (1 owned by your accounts), 1 set up
+│  Clones     3 below this folder: 1 set up
+│             1 to set up: owned by your accounts
+│             1 other: owned by no recorded account
 │
 ◆  What next?
-│  ● Set up a clone found here (2 not set up)
+│  ● Set up a clone found here (1 yours, 1 other)
 │  ○ Set up the clones your accounts own (1 clone, as their owner)
 │  ○ Stop gh serving credentials
 │  ○ Record an account
@@ -1405,9 +1407,11 @@ indented two spaces:
   Accounts   2 recorded: octo-work, octocat
   Helper     gh serves git's credentials: run repown fix
   Default    commits as octo-work@example.invalid · octo-work's
-  Clones     3 below this folder: 2 not set up (1 owned by your accounts), 1 set up
+  Clones     3 below this folder: 1 set up
+             1 to set up: owned by your accounts
+             1 other: owned by no recorded account
 What next?
-  1) Set up a clone found here  -- 2 not set up
+  1) Set up a clone found here  -- 1 yours, 1 other
   2) Set up the clones your accounts own  -- 1 clone, as their owner
   3) Stop gh serving credentials  -- repown fix
   4) Record an account  -- repown accounts add
@@ -1430,7 +1434,8 @@ indented two spaces.
 | `Helper` | gh's per-host helper entries, the ones `repown fix` removes, are present | `gh serves git's credentials: run repown fix` |
 | `Default` | always: who a clone repown hasn't pinned commits as ([card 1](#1-set-up-the-machine)) | `commits as <address> · <login>'s` or `· not a recorded account` (only the address when the registry can't be read); with no address, `none set:` and what git does then (`git makes one up from this machine's user and host name`, `git uses the EMAIL variable instead`, or `useConfigOnly is on, so a clone repown hasn't pinned can't commit`) |
 | `Shell` | a variable the guard refuses is set in this shell | `GH_TOKEN set: the guard refuses pushes while it is` (names only, never values) |
-| `Clones` | clones were found, up to 3 levels below | `3 below this folder: 2 not set up (1 owned by your accounts), 1 set up`: *owned* means the push URL's owner is a recorded account, so it is one you'd pin. The part in brackets is left out when none is |
+| `Clones` | clones were found, up to 3 levels below, and a recorded account owns one that is not set up ([ADR-035](decisions/ADR-035-the-clones-row-says-whose-are-not-set-up.md)) | `3 below this folder: 1 set up`, then a line for each group not set up that has any, under the value: `1 to set up: owned by your accounts` (the push URL's owner is a recorded account on that host, so it is one you'd pin) and `1 other: owned by no recorded account` (an account you haven't recorded, an organisation, someone else, or no remote: repown can't tell which) |
+| `Clones` | clones were found, and no recorded account owns one that is not set up, or the registry could not be read | `3 below this folder: 2 not set up, 1 set up` |
 | `Clones` | none were found | `none below this folder (3 levels)` |
 
 A control character in an account name, or in the folder in the title, is shown as an
@@ -1484,7 +1489,7 @@ line between them:
 
 **Set up the clones your accounts own** ([ADR-034](decisions/ADR-034-the-start-screen-sets-up-owned-clones-in-one-pass.md)).
 Only while a clone not set up has a push URL owned by a recorded account on that host (the
-`owned by your accounts` count). A clone already pinned to another account, or holding
+`to set up: owned by your accounts` count). A clone already pinned to another account, or holding
 another email of its own, is left out and counted: its own setup shows what it would
 replace. It shows what will happen, then asks, with **← Back** first so Enter twice runs
 nothing:

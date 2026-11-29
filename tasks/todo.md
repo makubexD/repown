@@ -27,7 +27,7 @@ See [SPEC.md](../SPEC.md).
 
 ## Part C: phase 3 (ADR-036)
 
-- [ ] 6. Measure `includeIf "hasconfig:remote.*.url:…"` in a sandbox: URL forms, `insteadOf`,
+- [x] 6. Measure `includeIf "hasconfig:remote.*.url:…"` in a sandbox: URL forms, `insteadOf`,
       case, a git before 2.36, and the pin winning (M1, M2). Write the results down as
       ADR-036's Measurements before any code.
       Docs: ADR-036 (draft).

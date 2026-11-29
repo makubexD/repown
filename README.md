@@ -356,7 +356,7 @@ $ repown use octocat
 OK    identity   Octo Cat <octocat@users.noreply.github.com>  push-as:octocat
 
   No stored credential for "octocat" yet -- the first push signs in
-  once, then never again. Verify it afterwards: repown doctor
+  once, then never again. Check it any time: repown doctor --online
 
   Next: repown guard on    (check every push before it leaves)
 

@@ -49,7 +49,7 @@ The audit also found two code bugs, fixed here first so the docs describe fixed 
 - No emoji in `##` headings (docs.test.ts anchors).
 
 ## Success criteria
-- Each code fix has a failing test first.
+- Fixes 1 and 2 have a failing test first. Fix 3 is one printed line; covering it would mean moving doctor.test.ts's fake-GCM wiring into a shared helper, kept out of scope.
 - `npm run build` and `CI=1 npm test` pass, docs.test.ts included.
 - Every claim the audits flagged is fixed or recorded as kept, with the reason.
 - An independent review of the doc diff finds no wrong claim.

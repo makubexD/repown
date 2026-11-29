@@ -13,7 +13,7 @@ See [SPEC.md](../SPEC.md).
 
 ## Part B: whose clones are not set up (ADR-035)
 
-- [ ] 2. `home-flow.ts`: split the clones not set up into owned and others (pure, from
+- [x] 2. `home-flow.ts`: split the clones not set up into owned and others (pure, from
       `HomeClone.owner`/`ownerHost` and the registry). Tests in `test/home.test.ts` (H26-H28).
       Docs: none yet.
 - [ ] 3. `home-text.ts`: the `Clones` lines and the menu hint; today's row when nothing is

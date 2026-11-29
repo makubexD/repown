@@ -212,11 +212,27 @@ function accountsSummary(registry: Registry): string {
   return names.length === 0 ? NONE_RECORDED : recordedLine(names.map(printable));
 }
 
-function clonesText({ clones, registry }: HomeState): string {
-  if (clones.length === 0) return clonesNone(HOME_DEPTH);
+/** The clones not set up: how many a recorded account owns, and how many none does. */
+export interface PendingSplit {
+  readonly owned: number;
+  readonly others: number;
+}
+
+/**
+ * ADR-035. Nothing is owned when the registry could not be read: `others` is then only
+ * "not known to be owned", so the row must not say whose those are.
+ */
+export function pendingSplit({ clones, registry }: HomeState): PendingSplit {
   const pending = clones.filter((clone) => !clone.setUp);
   const owned = pending.filter((clone) => ownerAccount(clone, registry) !== null).length;
-  return clonesSome(clones.length, pending.length, clones.length - pending.length, owned);
+  return { owned, others: pending.length - owned };
+}
+
+function clonesText(home: HomeState): string {
+  const { clones } = home;
+  if (clones.length === 0) return clonesNone(HOME_DEPTH);
+  const { owned, others } = pendingSplit(home);
+  return clonesSome(clones.length, owned + others, clones.length - owned - others, owned);
 }
 
 /**

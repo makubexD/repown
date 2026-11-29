@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { ok, err } from '../src/core/result.ts';
 import type { HomeClone, HomeState } from '../src/wizard/home-context.ts';
-import { MENU, batchArgv, batchReview, batchSummary, menuItems, ownedPending } from '../src/wizard/home-flow.ts';
+import { MENU, batchArgv, batchReview, batchSummary, menuItems, ownedPending, pendingSplit } from '../src/wizard/home-flow.ts';
 import { parseArgs } from '../src/ui/args.ts';
 import { specFor } from '../src/ui/command.ts';
 import setupCommand from '../src/commands/setup.ts';
@@ -53,6 +53,21 @@ describe('ownedPending', () => {
 
   test('none when the registry could not be read', () => {
     assert.deepEqual(ownedPending(home(MIXED.clones, err('could not read'))), []);
+  });
+});
+
+describe('pendingSplit (ADR-035)', () => {
+  test('H26 clones not set up, split into those a recorded account owns and the rest; set-up clones count in neither', () => {
+    assert.deepEqual(pendingSplit(MIXED), { owned: 2, others: 3 });
+  });
+
+  test('a clone that already carries another identity is still owned: only the batch leaves it out', () => {
+    assert.deepEqual(pendingSplit(home([clone('pinned-elsewhere', false, 'octocat', 'github', { pinnedTo: 'octo-work' })])), { owned: 1, others: 0 });
+  });
+
+  test('H27 nothing is owned when no account is recorded, or the registry could not be read', () => {
+    assert.deepEqual(pendingSplit(home(MIXED.clones, ok({ accounts: {}, unreadable: [] }))), { owned: 0, others: 5 });
+    assert.deepEqual(pendingSplit(home(MIXED.clones, err('could not read'))), { owned: 0, others: 5 });
   });
 });
 

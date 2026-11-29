@@ -583,11 +583,12 @@ describe('repown doctor output', () => {
     assert.equal(closing(run.stderr), READY + ' · 1 warning');
   });
 
-  test('no helper is unchecked the same way, naming nothing', () => {
+  test('no helper says so, and how to set one up', () => {
     box.writeGlobalConfig('');
     const run = repown(['doctor'], box.dir, doctorEnv(bin));
     assert.equal(run.status, 0, run.stderr);
-    assert.equal(closing(run.stderr), 'unchecked: repown can\'t tell whether nothing honours the per-clone pin');
+    assert.match(run.stderr, /WARN {2}helper {5}no credential helper serves github\.com/);
+    assert.equal(closing(run.stderr), 'unchecked: no credential helper serves github.com: git credential-manager configure');
   });
 
   test('a gh signed in to nobody is none and not signed in, with no gh warning', () => {

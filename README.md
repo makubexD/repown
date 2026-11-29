@@ -106,8 +106,9 @@ repown                 # in a terminal: starts the guided setup of this clone
    - 🟢 `ready · no accounts stored yet: the first push signs in once`
    - 🔴 `1 problem: gh answers git's sign-in requests: run repown fix`
    - 🟡 `unchecked: repown can't tell whether <helper> honours the per-clone pin` (often
-     macOS's `osxkeychain`, or no helper on Linux: install GCM, then
-     `git credential-manager configure`)
+     macOS's `osxkeychain`: install GCM, then `git credential-manager configure`)
+   - 🟡 `unchecked: no credential helper serves github.com: git credential-manager configure`
+     (often Linux: install GCM first)
 
    If gh is the helper, or something is missing, see [Troubleshooting](#troubleshooting).
 2. **Clone as usual,** then from inside a new clone just type **`repown`.** That starts
@@ -335,6 +336,7 @@ FAIL  guard      1 commit(s) bound for refs/heads/main were not authored as octo
          6e7b31adb  someone@example.invalid  someone else's commit
 
        These addresses become permanent once pushed.
+       fix: repown reauthor   (on that branch: rewrites the unpushed ones as the pinned account; asks first, never pushes)
 
 
 Push stopped by the repown identity guard (above).

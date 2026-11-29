@@ -425,11 +425,19 @@ function ghHelperFiles(auth: AuthState): void {
 }
 
 function diagnoseUnknownHelper(auth: AuthState): Diagnosis {
-  const helper = out.printable(auth.helper ?? 'nothing');
+  if (!auth.helper) return diagnoseNoHelper();
+  const helper = out.printable(auth.helper);
   out.warn('helper', 'github.com is served by "' + helper + '", which repown has no opinion about.');
   out.detail('The per-repository pin (credential.<url>.username) only works if');
   out.detail('that helper honours it.');
   return { code: 0, verdict: unchecked(helper) };
+}
+
+/** Nothing serves github.com, so a push has nothing to sign in with: say so, and the fix. */
+function diagnoseNoHelper(): Diagnosis {
+  out.warn('helper', 'no credential helper serves github.com, so a push has nothing to sign in with.');
+  out.detail('Install Git Credential Manager (Git for Windows includes it), then: git credential-manager configure');
+  return { code: 0, verdict: 'unchecked: no credential helper serves github.com: git credential-manager configure' };
 }
 
 function unchecked(helper: string): string {

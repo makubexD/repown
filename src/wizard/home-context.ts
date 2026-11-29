@@ -22,8 +22,9 @@ export const HOME_DEPTH = 3;
 export interface HomeClone {
   readonly path: string;
   readonly setUp: boolean;
-  /** The push URL's owner, where the host names one. */
+  /** The push URL's owner, where the host names one, and that host's provider id. */
   readonly owner: string | null;
+  readonly ownerHost: string | null;
 }
 
 export interface HomeState {
@@ -49,7 +50,7 @@ export interface HomeDeps {
 }
 
 export async function readHome(cwd: string, deps: HomeDeps = {}): Promise<HomeState> {
-  const machine = deps.machine ? deps.machine() : readMachineDefault(new Git(cwd));
+  const machine = deps.machine ? deps.machine() : readMachineDefault();
   const [registry, ghIsHelper, defaults, clones] = await Promise.all([registryOf(deps), helperOf(cwd, deps), machine, clonesOf(cwd, deps)]);
   return { cwd: resolve(cwd), registry, ghIsHelper, machine: defaults, clones };
 }
@@ -139,7 +140,7 @@ async function describeClone(dir: string, deps: HomeDeps): Promise<HomeClone | n
   const inspect = deps.inspect ?? inspectRepo;
   const repo = await inspect(snapshotOf(new Git(dir)));
   if (!repo.isRepo) return null;
-  return { path: resolve(dir), setUp: identityProblems(repo).length === 0, owner: repo.owner };
+  return { path: resolve(dir), setUp: identityProblems(repo).length === 0, owner: repo.owner, ownerHost: repo.owner ? repo.ownerProvider.id : null };
 }
 
 function isClone(clone: HomeClone | null): clone is HomeClone {

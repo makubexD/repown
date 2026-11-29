@@ -9,9 +9,9 @@ import { HOME_DEPTH, type HomeClone, type HomeState } from './home-context.ts';
 import {
   CD_NOTE, CHECK_MACHINE, HELPER_LINE, HINT_ACCOUNT, HINT_DOCTOR, HINT_FIX,
   HINT_REMOVE, NONE_RECORDED, NOT_SET_UP, QUIT, RECORD_ACCOUNT, REMOVE_ACCOUNT, SET_UP, SETUP_CLONE, SHOW_HELP, STOP_GH,
-  NO_DEFAULT, clonesNone, clonesSome, couldNotRead, defaultLine, moreClones, recordedLine, setupHint, shellLine, unreadableLine,
+  clonesNone, clonesSome, couldNotRead, defaultLine, moreClones, recordedLine, setupHint, shellLine, unreadableLine,
 } from './home-text.ts';
-import { ownerOfEmail } from '../core/machine-default.ts';
+import { ownerOfEmail, withoutEmail } from '../core/machine-default.ts';
 import { addAccountArgv, printable, type NewAccount } from './setup-flow.ts';
 
 /** Shown choices. `back` returns to the menu; the others run a command or leave. */
@@ -47,10 +47,10 @@ export function summaryLines(home: HomeState): string[] {
 
 /** Read-only (ADR-033): the address is the user's own, shown in their own terminal. */
 function defaultText(home: HomeState): string {
-  const { email, useConfigOnly } = home.machine;
-  if (!email) return NO_DEFAULT;
-  const owner = home.registry.ok ? ownerOfEmail(email, home.registry.value) : null;
-  return printable(defaultLine(email, owner, useConfigOnly));
+  const { email } = home.machine;
+  if (!email) return 'none set: ' + withoutEmail(home.machine);
+  const owner = home.registry.ok ? ownerOfEmail(email, home.registry.value) : undefined;
+  return printable(defaultLine(email, owner));
 }
 
 export function homeNote(home: HomeState): string | null {
@@ -116,11 +116,15 @@ function clonesText({ clones, registry }: HomeState): string {
   return clonesSome(clones.length, pending.length, clones.length - pending.length, owned);
 }
 
-/** The push URL's owner is a recorded account: logins compare without case, as hosts do. */
+/**
+ * The push URL's owner is a recorded account on that host: logins compare without case, as
+ * hosts do, and an account recorded for one host never owns a clone on another.
+ */
 function ownedBy(clone: HomeClone, registry: Result<Registry>): boolean {
   if (!clone.owner || !registry.ok) return false;
   const owner = clone.owner.toLowerCase();
-  return Object.keys(registry.value.accounts).some((login) => login.toLowerCase() === owner);
+  return Object.entries(registry.value.accounts).some(([login, account]) =>
+    login.toLowerCase() === owner && (!account.host || account.host === clone.ownerHost));
 }
 
 function setupItem(home: HomeState): Choice[] {

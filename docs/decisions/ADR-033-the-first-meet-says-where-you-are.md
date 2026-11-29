@@ -21,14 +21,16 @@ Measured on a real two-account machine (2026-11-28, `repown scan` of one workspa
 
 ## Decision
 
-- **The machine default is read once, read-only** (`src/core/machine-default.ts`): global
-  `user.name` and `user.email` (then system), includes followed (ADR-030), the file the email
-  comes from, `user.useConfigOnly`, every `includeIf.<condition>.path` rule, and which of the
-  variables the guard refuses are set in this shell (`hostileSet`, names only). The clone's
-  own config is never part of it: the question is what a clone without a pin gets.
+- **The machine default is git's own answer, read once, read-only**
+  (`src/core/machine-default.ts`): `user.name`, `user.email` and the file it comes from,
+  `user.useConfigOnly`, every `includeIf.<condition>.path` rule, whether `EMAIL` is set, and
+  which of the variables the guard refuses are (`hostileSet`, names only). It is read without
+  a scope from a fresh, empty folder outside any repository: no clone's own config and no
+  `includeIf` folder rule applies, so doctor in a clone and the start screen outside one agree,
+  and the XDG file and values set for every command count as git counts them.
 - **`repown doctor` shows it** in a "Machine default" section, with the recorded account the
-  address belongs to. `useConfigOnly` off prints the command that turns it on; repown never
-  runs it, and never writes global config. A variable the guard refuses is a WARN by name and
+  address belongs to, and what git does with no address. How to make such a clone refuse to
+  commit is printed, never run, and repown never writes global config. A variable the guard refuses is a WARN by name and
   counts in the tally. Exit codes and the verdict are unchanged (ADR-011: report, not refuse).
 - **The start screen shows it** in a `Default` row (and a `Shell` row when a variable is set),
   and its `Clones` row counts the clones not set up whose push URL's owner is a recorded
@@ -39,6 +41,18 @@ Measured on a real two-account machine (2026-11-28, `repown scan` of one workspa
   status` already prints a clone's. `repown scan` keeps to domains and counts.
 
 ## Measurements
+
+What git does with a clone that has no email of its own (git 2.50.1.windows.1, 2026-11-28):
+
+- A default `user.email` (global, system, XDG or included) is used, whatever
+  `user.useConfigOnly` says: `useConfigOnly` only stops git guessing.
+- No default address and `useConfigOnly` off: git commits as `EMAIL` when that is set,
+  otherwise as an address made up from the user and host name ("configured automatically").
+- No default address and `useConfigOnly` on: git refuses the commit.
+- `git config --global` reads only `~/.gitconfig` when it exists, so an email kept in
+  `~/.config/git/config` beside it is missed, while git's own read, and commits, use it.
+- Inside a clone, a `--global --includes` read applies `includeIf "gitdir:…"` rules for that
+  clone; from a folder outside any repository none applies.
 
 The start screen's read of that folder, warm, alternating builds (Windows, 2026-11-28):
 depth 2 found 40 clones in 4.3-4.5 s; depth 3 found 59 in 6.1-6.5 s. That is about 0.11 s per

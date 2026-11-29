@@ -10,10 +10,10 @@ commands. How a release is cut: [docs/RELEASING.md](docs/RELEASING.md).
 ### Added
 - `repown doctor` shows the machine default: who a clone repown hasn't pinned commits as
   (your global `user.name` and `user.email`, the file the email comes from, and which
-  recorded account it belongs to), whether `user.useConfigOnly` is on, and any `includeIf`
-  folder rules. A variable the guard refuses (`GH_TOKEN`, `GITHUB_TOKEN`,
+  recorded account it belongs to), what git does when no address is set (refuses, with
+  `user.useConfigOnly`, or makes one up), and any `includeIf` folder rules. A variable the guard refuses (`GH_TOKEN`, `GITHUB_TOKEN`,
   `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_EMAIL`) set in your shell is a warning. Nothing is
-  changed: the `useConfigOnly` command is printed, never run.
+  changed: how to make such a clone refuse to commit is printed, never run.
 - The start screen (bare `repown` outside a clone) shows the same default in a `Default`
   row, a `Shell` row when such a variable is set, and counts the clones not set up that one
   of your recorded accounts owns.

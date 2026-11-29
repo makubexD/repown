@@ -488,7 +488,7 @@ describe('start screen, played with key presses', () => {
         assert.deepEqual([...order].sort((a, b) => a - b), order, run.screen);
         assert.ok(order.every((at) => at >= 0), run.screen);
         const joined = run.screen.replace(/\n│ {13}/g, ' ');
-        assert.match(joined, /^│ {2}Default {4}commits as octo-work@example\.invalid · not a recorded account · useConfigOnly off/m);
+        assert.match(joined, /^│ {2}Default {4}commits as octo-work@example\.invalid · not a recorded account$/m);
         assert.match(joined, /^│ {2}Shell {6}GIT_AUTHOR_EMAIL set: the guard refuses pushes while it is/m);
       } finally {
         delete process.env['GIT_AUTHOR_EMAIL'];

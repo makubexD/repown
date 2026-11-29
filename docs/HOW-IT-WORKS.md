@@ -101,10 +101,9 @@ This machine
 
 Machine default (what a clone repown hasn't pinned commits as)
   user.name      Octo Work
-  user.email     octo-work@example.invalid   (~/.gitconfig)
+  user.email     octo-work@example.invalid   (/home/octocat/.gitconfig)
   belongs to     no recorded account
-  useConfigOnly  off: a clone without its own email commits as the address above
-       to make an unpinned clone refuse to commit: git config --global user.useConfigOnly true
+       to make a clone repown hasn't pinned refuse to commit instead: remove user.email from /home/octocat/.gitconfig, then git config --global user.useConfigOnly true
 
 Accounts
   octocat        (this clone)  git: not signed in yet (the first push signs in) · gh: not signed in
@@ -120,18 +119,21 @@ Accounts
 ready: each clone signs in as its own account through Git Credential Manager
 ```
 
-**Machine default** ([ADR-033](decisions/ADR-033-the-first-meet-says-where-you-are.md)): read
-from global, then system config, with included files followed; never written. It is what
+**Machine default** ([ADR-033](decisions/ADR-033-the-first-meet-says-where-you-are.md)): git's
+own answer, read from a fresh folder outside any repository, so the XDG file
+(`~/.config/git/config`), included files and values set for every command (`-c`,
+`GIT_CONFIG_*`) count, while no clone's config and no `includeIf` folder rule does. Never
+written. It is what
 every clone without a pin of its own commits as, so a work address here reaches personal
 repositories until each is pinned.
 
 | Line | Means |
 | --- | --- |
-| `user.email  <address>   (<file>)` | the default address, and the file it comes from (an included file is named as itself) |
-| `user.email  none: a clone repown hasn't pinned has no address to commit with` | no default address; git refuses a commit in such a clone |
-| `belongs to  <login>` or `no recorded account` | the recorded account whose email it is (not shown when the registry can't be read) |
-| `useConfigOnly  off: …` | a clone without its own email commits as the default. The line under it prints the command that turns it on; repown never runs it |
-| `useConfigOnly  on: a clone without its own email can't commit` | git refuses instead, so nothing reaches the wrong account |
+| `user.email  <address>   (<file>)` | the default address, and the file it comes from (an included or XDG file is named as itself; `set for every git command: -c or GIT_CONFIG_*` when no file sets it) |
+| `user.email  none: git makes one up from this machine's user and host name` | no default address, and `user.useConfigOnly` is off: git commits as `<user>@<host>` (or as `EMAIL`, when that variable is set: `none: git uses the EMAIL variable instead`) |
+| `user.email  none: useConfigOnly is on, so a clone repown hasn't pinned can't commit` | git refuses to commit there until the clone has its own email, so nothing reaches the wrong account |
+| `belongs to  <login>` or `no recorded account` | the recorded account whose email it is (left out when the registry can't be read) |
+| `to make a clone repown hasn't pinned refuse to commit instead: …` | printed, never run. With a default address that means removing it from its file, then turning on `user.useConfigOnly`: on its own, `useConfigOnly` changes nothing while an address is set |
 | `includeIf  gitdir:~/work/ -> ~/.gitconfig-work` | a folder rule that sets config, often an identity, for clones under it |
 | `WARN  shell  GH_TOKEN is set: the guard refuses every push while it is` | one per variable the guard refuses (`GH_TOKEN`, `GITHUB_TOKEN`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_EMAIL`), by name only; it counts in the closing line's `· N warnings` |
 
@@ -1370,7 +1372,7 @@ setting ([ADR-027](decisions/ADR-027-the-wizard-decorates-only-where-it-draws-co
 │
 │  Accounts   2 recorded: octo-work, octocat
 │  Helper     gh serves git's credentials: run repown fix
-│  Default    commits as octo-work@example.invalid · octo-work's · useConfigOnly off
+│  Default    commits as octo-work@example.invalid · octo-work's
 │  Clones     3 below this folder: 2 not set up (1 owned by your accounts), 1 set up
 │
 ◆  What next?
@@ -1393,7 +1395,7 @@ indented two spaces:
 ```
   Accounts   2 recorded: octo-work, octocat
   Helper     gh serves git's credentials: run repown fix
-  Default    commits as octo-work@example.invalid · octo-work's · useConfigOnly off
+  Default    commits as octo-work@example.invalid · octo-work's
   Clones     3 below this folder: 2 not set up (1 owned by your accounts), 1 set up
 What next?
   1) Set up a clone found here  -- 2 not set up
@@ -1416,7 +1418,7 @@ indented two spaces.
 | `Accounts` | the file has entries repown cannot read | `1 recorded, 1 unreadable in <path>: run repown accounts list`, or, when nothing in it could be read, `1 unreadable in <path>: run repown accounts list`. The menu stays, without Remove an account (`accounts remove` won't rewrite a file it can't fully read) |
 | `Accounts` | the registry could not be read | `could not read` and that path. Never `none` |
 | `Helper` | gh's per-host helper entries, the ones `repown fix` removes, are present | `gh serves git's credentials: run repown fix` |
-| `Default` | always: who a clone repown hasn't pinned commits as ([card 1](#1-set-up-the-machine)) | `commits as <address> · <login>'s` or `· not a recorded account`, then `· useConfigOnly off` when it is off; with no address, `none set: a clone repown hasn't pinned has no address to commit with` |
+| `Default` | always: who a clone repown hasn't pinned commits as ([card 1](#1-set-up-the-machine)) | `commits as <address> · <login>'s` or `· not a recorded account` (only the address when the registry can't be read); with no address, `none set:` and what git does then (`git makes one up from this machine's user and host name`, `git uses the EMAIL variable instead`, or `useConfigOnly is on, so a clone repown hasn't pinned can't commit`) |
 | `Shell` | a variable the guard refuses is set in this shell | `GH_TOKEN set: the guard refuses pushes while it is` (names only, never values) |
 | `Clones` | clones were found, up to 3 levels below | `3 below this folder: 2 not set up (1 owned by your accounts), 1 set up`: *owned* means the push URL's owner is a recorded account, so it is one you'd pin. The part in brackets is left out when none is |
 | `Clones` | none were found | `none below this folder (3 levels)` |
@@ -1446,7 +1448,7 @@ note are inside the frame:
 ◇  Reading this folder
 │
 │  Accounts   none recorded
-│  Default    commits as octocat@example.invalid · not a recorded account · useConfigOnly off
+│  Default    commits as octocat@example.invalid · not a recorded account
 │  Clones     none below this folder (3 levels)
 │
 ▲  cd into a clone (or git clone one), then run repown
@@ -1465,7 +1467,7 @@ line between them:
 
 ```
   Accounts   none recorded
-  Default    commits as octocat@example.invalid · not a recorded account · useConfigOnly off
+  Default    commits as octocat@example.invalid · not a recorded account
   Clones     none below this folder (3 levels)
   cd into a clone (or git clone one), then run repown
 ```

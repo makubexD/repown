@@ -71,12 +71,13 @@ export function clonesSome(total: number, pending: number, ready: number, owned 
   return total + ' below this folder: ' + pending + ' not set up' + yours + ', ' + ready + ' set up';
 }
 
-export const NO_DEFAULT = "none set: a clone repown hasn't pinned has no address to commit with";
-
-/** Who a clone repown hasn't pinned commits as, whose that is, and whether useConfigOnly is off. */
-export function defaultLine(email: string, owner: string | null, useConfigOnly: boolean): string {
-  const whose = owner ? owner + "'s" : 'not a recorded account';
-  return 'commits as ' + email + ' · ' + whose + (useConfigOnly ? '' : ' · useConfigOnly off');
+/**
+ * Who a clone repown hasn't pinned commits as, and whose that is: `undefined` when the
+ * registry couldn't be read, so a skipped check never reads as "not a recorded account".
+ */
+export function defaultLine(email: string, owner: string | null | undefined): string {
+  if (owner === undefined) return 'commits as ' + email;
+  return 'commits as ' + email + ' · ' + (owner ? owner + "'s" : 'not a recorded account');
 }
 
 export function shellLine(names: readonly string[]): string {

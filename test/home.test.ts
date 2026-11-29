@@ -33,10 +33,15 @@ describe('start screen', () => {
 
   test('H22 the Default row: who a clone repown hasn\'t pinned commits as, and whose that is (ADR-033)', async () => {
     box.writeGlobalConfig('[user]\n\temail = octocat@example.invalid\n');
-    assert.equal(shown(await readHome(root), 'Default'), 'Default    commits as octocat@example.invalid · not a recorded account · useConfigOnly off');
+    assert.equal(shown(await readHome(root), 'Default'), 'Default    commits as octocat@example.invalid · not a recorded account');
     writeRegistry(JSON.stringify({ accounts: { octocat: { name: 'Octo Cat', email: 'octocat@example.invalid' } } }));
-    box.writeGlobalConfig('[user]\n\temail = octocat@example.invalid\n\tuseConfigOnly = true\n');
     assert.equal(shown(await readHome(root), 'Default'), 'Default    commits as octocat@example.invalid · octocat\'s');
+  });
+
+  test('H22b an unreadable registry leaves out whose the address is: a skipped check is never a "no"', async () => {
+    box.writeGlobalConfig('[user]\n\temail = octocat@example.invalid\n');
+    writeRegistry('{');
+    assert.equal(shown(await readHome(root), 'Default'), 'Default    commits as octocat@example.invalid');
   });
 
   test('H23 no default email, and a variable the guard refuses set in this shell', async () => {
@@ -44,13 +49,15 @@ describe('start screen', () => {
     process.env['GH_TOKEN'] = 'ghp_SECRET';
     try {
       const home = await readHome(root);
-      assert.equal(shown(home, 'Default'), 'Default    none set: a clone repown hasn\'t pinned has no address to commit with');
+      assert.equal(shown(home, 'Default'), 'Default    none set: git makes one up from this machine\'s user and host name');
       assert.equal(shown(home, 'Shell'), 'Shell      GH_TOKEN set: the guard refuses pushes while it is');
       assert.equal(summaryLines(home).join('\n').includes('ghp_SECRET'), false);
     } finally {
       delete process.env['GH_TOKEN'];
     }
     assert.equal(summaryLines(await readHome(root)).some((line) => line.startsWith('Shell')), false);
+    box.writeGlobalConfig('[user]\n\tuseConfigOnly = true\n');
+    assert.equal(shown(await readHome(root), 'Default'), 'Default    none set: useConfigOnly is on, so a clone repown hasn\'t pinned can\'t commit');
   });
 
   test('H24 the clones row counts those not set up that a recorded account owns', async () => {
@@ -61,6 +68,8 @@ describe('start screen', () => {
     execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/octo-org/theirs.git'], { cwd: theirs });
     cloneAt(root, 'local', false);
     assert.equal(shown(await readHome(root), 'Clones'), 'Clones     3 below this folder: 3 not set up (1 owned by your accounts), 0 set up');
+    writeRegistry(JSON.stringify({ accounts: { octocat: { name: 'Octo Cat', email: 'octocat@example.invalid', host: 'gitlab' } } }));
+    assert.equal(shown(await readHome(root), 'Clones'), 'Clones     3 below this folder: 3 not set up, 0 set up', 'an account recorded for another host owns nothing here');
   });
 
   test('H5: two clones, one set up and one not, list the unset one first', async () => {
@@ -242,7 +251,7 @@ describe('start screen', () => {
     const path = join(cwd, 'odd\tname');
     const home: HomeState = {
       cwd, registry: ok({ accounts: {}, unreadable: [] }), ghIsHelper: false, machine: NO_DEFAULT,
-      clones: [{ path, setUp: false, owner: null }],
+      clones: [{ path, setUp: false, owner: null, ownerHost: null }],
     };
     const [choice] = listedClones(home).clones;
     assert.equal(choice!.value, path);
@@ -328,7 +337,7 @@ function writeRegistry(raw: string): string {
   return path;
 }
 
-const NO_DEFAULT = { name: null, email: null, emailFile: null, useConfigOnly: false, includeIfs: [], env: [] };
+const NO_DEFAULT = { name: null, email: null, emailFile: null, useConfigOnly: false, emailVariable: false, includeIfs: [], env: [] };
 
 function shown(home: Awaited<ReturnType<typeof readHome>>, label: string): string {
   const line = summaryLines(home).find((text) => text.includes(label));

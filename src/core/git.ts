@@ -298,6 +298,26 @@ export class Git {
     return result.code === 1 && !result.timedOut ? ok(null) : err(networkReason(result));
   }
 
+  /**
+   * The home folder as git expands `~/` in a config path (measured, ADR-037), without a
+   * trailing separator; null when git can't say.
+   */
+  async homeDir(): Promise<string | null> {
+    const home = output(await this.spawnGit(['-c', 'repown.home=~/', 'config', '--type=path', '--get', 'repown.home']));
+    return home ? home.replace(/[\\/]+$/, '') : null;
+  }
+
+  /** Every key and value one config file holds on its own, in order; an error when git can't read it. */
+  async fileEntries(file: string): Promise<Result<[string, string][]>> {
+    const listed = await this.spawnGit(['config', '--file=' + file, '--list', '-z']);
+    if (!succeeded(listed)) return err(networkReason(listed));
+    const entries = listed.stdout.split('\0').filter((entry) => entry !== '');
+    return ok(entries.map((entry): [string, string] => {
+      const at = entry.indexOf('\n');
+      return at < 0 ? [entry, ''] : [entry.slice(0, at), entry.slice(at + 1)];
+    }));
+  }
+
   // ---- history ------------------------------------------------------------
 
   /**

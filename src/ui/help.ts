@@ -22,7 +22,9 @@ export function renderTopHelp(entries: ReadonlyMap<string, Command | CommandGrou
 
 function topHeader(entries: ReadonlyMap<string, Command | CommandGroup>): string[] {
   const lines = ['', '  repown <command> [options]', ''];
-  for (const [name, entry] of entries) lines.push('  ' + name.padEnd(10) + entry.summary);
+  // Wide enough for the longest name and a gap: a name as long as the column would run into its summary.
+  const width = Math.max(10, ...[...entries.keys()].map((name) => name.length + 2));
+  for (const [name, entry] of entries) lines.push('  ' + name.padEnd(width) + entry.summary);
   lines.push('', '  Bare `repown`, with stdin, stdout and stderr all terminals: `repown setup` in a');
   lines.push('  clone, and a start screen outside a clone or in a bare repository. With only');
   lines.push('  stdout redirected: status in a clone, and this help outside one (exit 0). With');

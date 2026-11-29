@@ -155,10 +155,10 @@ Everything, in one place. Nothing here is pushed; only `repown reauthor` makes c
 | your user config folder | `accounts.json`: each account's name, email and host | `repown accounts add` and `remove`; `use` or `setup` when they ask for a new account |
 | git config, whichever scope holds them, or a file it includes (`include.path`) | removes the credential-helper entries `gh auth setup-git` added | `repown fix`, after showing them; undo: `gh auth setup-git` |
 | gh | its active account; in a terminal, an account gh doesn't list yet is added by `gh auth login` (the terminal is handed to gh) | `repown use --gh` (and `setup` when you say Yes) |
+| a new file, `~/.gitconfig-<login>` | the account's recorded `user.name` and `user.email`, and `credential.https://github.com.username` | `repown new-clones on`, after showing it and a yes; removed by `repown new-clones off` while its content is still what repown wrote ([ADR-037](decisions/ADR-037-repown-applies-the-new-clones-rule.md)) |
+| your global git config (where `git config --global` writes) | one `includeIf "hasconfig:remote.*.url:<form><login>/**"` rule per URL form, with `path = ~/.gitconfig-<login>`, appended at the end | `repown new-clones on`, after showing it and a yes; removed by `repown new-clones off` |
 | Git Credential Manager's store | a new github.com sign-in for the account (`git credential-manager github login --force`; the terminal is handed to GCM) | the guided repair of `repown doctor --online` and setup's last step, when you say Yes |
 
-Never written: your global identity. What `repown doctor` prints about it (turning on
-`user.useConfigOnly`, and the `includeIf` rule that makes a new clone commit as its owner's
-account) is text for you to run or paste
-([ADR-033](decisions/ADR-033-the-first-meet-says-where-you-are.md),
-[ADR-036](decisions/ADR-036-doctor-says-who-a-new-clone-commits-as.md)).
+Never written: your default identity. `repown doctor` prints how to turn on
+`user.useConfigOnly`, and leaves it to you
+([ADR-033](decisions/ADR-033-the-first-meet-says-where-you-are.md)).

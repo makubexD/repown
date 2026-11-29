@@ -63,7 +63,8 @@ describe('output the wizard reuses stays byte for byte', () => {
 
   test('help names every accounts action, and that add looks the login up on GitHub', () => {
     const top = repown(['--help'], box.dir).stdout;
-    assert.match(top, /^ {2}accounts {2}list, record or forget the accounts this machine knows$/m);
+    assert.match(top, /^ {2}accounts {4}list, record or forget the accounts this machine knows$/m);
+    assert.match(top, /^ {2}new-clones {2}who a new clone commits as/m, 'the column fits the longest name, with a gap');
     const add = repown(['help', 'accounts', 'add'], box.dir).stdout;
     assert.match(add.replace(/\s+/g, ' '), /asks for its name and email once; on GitHub, suggested from its profile through gh/);
   });

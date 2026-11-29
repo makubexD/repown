@@ -103,9 +103,9 @@ repown                 # in a terminal: starts the guided setup of this clone
 
 1. **`repown doctor`, once per machine, from any folder.** It shows who a clone repown
    hasn't pinned commits as (your global identity, and whose account that is), and who a
-   new clone of each account's repositories would commit as, with a rule to paste once if
-   that is the wrong account ([card 1](docs/HOW-IT-WORKS.md#1-set-up-the-machine)). It
-   ends with a verdict:
+   new clone of each account's repositories would commit as. If that is the wrong
+   account, `repown new-clones on` fixes it once
+   ([card 1](docs/HOW-IT-WORKS.md#1-set-up-the-machine)). It ends with a verdict:
    - 🟢 `ready: each clone signs in as its own account through Git Credential Manager`
    - 🟢 `ready · no accounts stored yet: the first push signs in once`
    - 🔴 `1 problem: gh answers git's sign-in requests: run repown fix`
@@ -242,6 +242,7 @@ then commit and push.
 | --- | --- | --- |
 | Once per machine | `repown doctor [--online]` | what serves credentials on this machine, and whether each account is signed in to git and gh. 🌐 `--online` also asks origin, with a dry-run push that sends nothing, whether it accepts this clone's sign-in. When it doesn't, it says why and the fix; in a terminal it offers to run that fix (waiting while you approve an SSO page), then checks again |
 | | `repown fix [--dry-run] [--yes]` | undo `gh auth setup-git`, so each clone's pinned account is used; shows what it removes, and the undo, first |
+| | `repown new-clones on \| off [<account>] [--dry-run] [--yes]` | make a clone you have just made commit and sign in as its owner's account from the first commit, before repown is run in it. `on` shows what it adds to your global git config and the undo, asks, then checks it worked; `off` removes it. Bare `repown new-clones` (or `repown new-clones status`) shows who new clones commit as |
 | Once per clone | `repown setup [<account>]` | guided setup of this clone. Questions, flags and the review: [Quick start](#quick-start). A clone that is already set up opens on that screen |
 | | `repown use <account> [--gh]` | what setup runs: pin this clone to an account. `--gh` switches gh's active account, or signs the account in to gh when needed (in a terminal). `--name` with `--email` skips the registry, the file where repown remembers accounts |
 | | `repown reauthor [--yes]` | give this branch's unpushed commits by another address your pinned identity, so the guard lets them through. Fetches the push destination first, rewrites only what no remote has, keeps a backup ref, never pushes |

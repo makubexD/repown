@@ -327,12 +327,23 @@ function unpinned(reason: string, helper: string | null): string {
     helperLine + '\nThis machine, for github.com\n';
 }
 
-/** The last stderr line, which must stand after a blank line. */
-function closing(stderr: string): string {
+/** What the closing line adds while the recorded account's new clones are wrong (ADR-037). */
+const NEW_CLONES_NOTE = " · new octocat clones don't commit as octocat: repown new-clones on";
+
+/** The last stderr line, which must stand after a blank line, as printed. */
+function closingLine(stderr: string): string {
   const lines = stderr.split('\n');
   assert.equal(lines.at(-1), '', stderr);
   assert.equal(lines.at(-3), '', stderr);
   return lines.at(-2) ?? '';
+}
+
+/**
+ * The verdict: the closing line without the new-clones note, which most of these machines
+ * carry (no default address, one recorded account) and which the ADR-037 tests check on its own.
+ */
+function closing(stderr: string): string {
+  return closingLine(stderr).replace(NEW_CLONES_NOTE, '');
 }
 
 function fullAuth(gh: AuthState['gh']): AuthState {
@@ -381,7 +392,7 @@ describe('repown doctor output', () => {
       assert.equal(run.status, 0, run.stderr);
       // A local path takes no sign-in, so no account is named (only HTTPS pins send one).
       assert.match(run.stdout, /This clone, asked online\n.*OK +sign-in +origin accepts a push from this clone \(a dry run: nothing was sent\)/s);
-      assert.match(run.stderr, /· origin accepts the sign-in\n$/);
+      assert.match(closing(run.stderr), /· origin accepts the sign-in$/);
       assert.equal(box.git('--git-dir', bare, 'for-each-ref'), '', 'the dry run created no ref');
     });
 
@@ -389,7 +400,7 @@ describe('repown doctor output', () => {
       const run = repown(['doctor', '--online'], box.dir, doctorEnv(bin));
       assert.equal(run.status, 3, run.stderr);
       assert.match(run.stderr, /WARN +sign-in +not checked: there is no commit to try a push with yet/);
-      assert.match(run.stderr, /· sign-in not checked online\n$/);
+      assert.match(closing(run.stderr), /· sign-in not checked online$/);
     });
 
     test('an origin that can\'t be reached is a warning with git\'s reason', () => {
@@ -474,7 +485,11 @@ describe('repown doctor output', () => {
       field('user.name', 'none'),
       field('user.email', 'none: git makes one up from this machine\'s user and host name'),
       field('pushes as', 'none set: the credential helper picks the account'),
-      field('new clones', "of octocat's repositories commit with no address set, not as octocat@example.invalid"),
+      '',
+      'New clones (before you run repown in them)',
+      field('octocat', 'commit with no address set, not as octocat@example.invalid'),
+      field('', "a commit made there before repown runs won't carry octocat's address"),
+      field('', 'fix: repown new-clones on octocat'),
       '',
       'Accounts',
       field('octocat', '(this clone)  git: ' + NOT_YET + ' · gh: not signed in'),
@@ -582,6 +597,7 @@ describe('repown doctor output', () => {
     });
 
     test('no default email says what git does then, and useConfigOnly on needs no advice', () => {
+      writeFileSync(registryPath(), '{"accounts":{}}');
       const run = repown(['doctor'], box.dir, { ...doctorEnv(bin), EMAIL: '' });
       assert.ok(run.stdout.includes(field('user.email', 'none: git makes one up from this machine\'s user and host name')), run.stdout);
       assert.doesNotMatch(run.stdout, /belongs to/);
@@ -593,6 +609,7 @@ describe('repown doctor output', () => {
     });
 
     test('who an unpinned clone pushes as, who one under an organisation does, and the optional advice', () => {
+      writeFileSync(registryPath(), '{"accounts":{}}');
       box.writeGlobalConfig('[credential]\n\thelper = manager\n\tusername = octo-work\n[credential "https://github.com/octo-org"]\n\tusername = octo-org-user\n[user]\n\temail = octo-work@example.invalid\n');
       const run = repown(['doctor'], box.dir, doctorEnv(bin));
       const file = '   (' + displayPath(process.env['GIT_CONFIG_GLOBAL']!) + ')';
@@ -609,38 +626,44 @@ describe('repown doctor output', () => {
       assert.ok(run.stdout.includes(field('pushes as', 'none set: the credential helper picks the account')), run.stdout);
     });
 
-    test('D30 who a new clone of the recorded account commits as, and the rule to paste, after the includeIf rows (ADR-036)', () => {
+    test('N1 N12 New clones is its own section: a row per account, what goes wrong, the one command, and the closing line names it (ADR-037)', () => {
       box.writeGlobalConfig('[credential]\n\thelper = manager\n[user]\n\temail = octo-work@example.invalid\n[includeIf "gitdir:~/work/"]\n\tpath = ~/.gitconfig-work\n');
       const run = repown(['doctor'], box.dir, doctorEnv(bin));
       assert.equal(run.status, 0, run.stderr);
-      const row = field('new clones', "of octocat's repositories commit as octo-work@example.invalid, not as octocat@example.invalid");
-      assert.ok(run.stdout.includes(field('includeIf', 'gitdir:~/work/ -> ~/.gitconfig-work') + '\n' + row + '\n'), run.stdout);
-      const advice = run.stderr.split('\n');
-      const at = advice.indexOf('       optional: to make them commit as octocat from the first commit (git 2.36 or later):');
-      assert.ok(at >= 0, run.stderr);
-      assert.deepEqual(advice.slice(at + 1, at + 8), [
-        '         1. create ~/.gitconfig-octocat with:',
-        '              [user]',
-        '                name = Octo Cat',
-        '                email = octocat@example.invalid',
-        '         2. add at the end of ' + displayPath(process.env['GIT_CONFIG_GLOBAL']!) + ':',
-        '              [includeIf "hasconfig:remote.*.url:https://github.com/octocat/**"]',
-        '                path = ~/.gitconfig-octocat',
-      ]);
-      assert.equal(closing(run.stderr), READY, 'a report, never a warning (ADR-011)');
+      assert.ok(run.stdout.includes([
+        field('includeIf', 'gitdir:~/work/ -> ~/.gitconfig-work'),
+        '',
+        'New clones (before you run repown in them)',
+        field('octocat', 'commit as octo-work@example.invalid, not as octocat@example.invalid'),
+        field('', "a commit made there before repown runs won't carry octocat's address"),
+        field('', 'fix: repown new-clones on octocat'),
+        '',
+        'Accounts',
+      ].join('\n')), run.stdout);
+      assert.doesNotMatch(run.stderr, /refuse to commit instead/, 'one piece of advice, not two');
+      assert.equal(closingLine(run.stderr), READY + NEW_CLONES_NOTE, 'a note after the verdict: exit 0, and no warning counted (ADR-011)');
     });
 
-    test('D31 D32 an account whose new clones already commit as it gets the row and no advice', () => {
+    test('N2 an account whose new clones already commit as it: the row, nothing under it, no note, and the useConfigOnly advice is back', () => {
       box.writeGlobalConfig('[credential]\n\thelper = manager\n[user]\n\temail = octocat@example.invalid\n');
       const run = repown(['doctor'], box.dir, doctorEnv(bin));
-      assert.ok(run.stdout.includes(field('new clones', "of octocat's repositories commit as octocat@example.invalid")), run.stdout);
-      assert.doesNotMatch(run.stderr, /to make them commit as/);
+      assert.ok(run.stdout.includes('New clones (before you run repown in them)\n' + field('octocat', 'commit as octocat@example.invalid') + '\n\nAccounts\n'), run.stdout);
+      assert.match(run.stderr, /refuse to commit instead/);
+      assert.equal(closingLine(run.stderr), READY);
     });
 
-    test('D33 a registry that could not be read prints no new clones row: nothing reads as covered', () => {
+    test('a default set for every command: the row says repown can\'t change it, and the note names no command', () => {
+      const forced = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'user.email', GIT_CONFIG_VALUE_0: 'octo-work@example.invalid' };
+      const run = repown(['doctor'], box.dir, { ...doctorEnv(bin), ...forced });
+      assert.ok(run.stdout.includes(field('', "repown can't change this: the default address is set for every git command (-c or GIT_CONFIG_*), which outranks any file")), run.stdout);
+      assert.doesNotMatch(run.stdout, /fix: repown new-clones/);
+      assert.equal(closingLine(run.stderr), READY + " · new octocat clones don't commit as octocat");
+    });
+
+    test('a registry that could not be read prints no New clones section: nothing reads as checked', () => {
       writeFileSync(registryPath(), '{');
       const run = repown(['doctor'], box.dir, doctorEnv(bin));
-      assert.doesNotMatch(run.stdout + run.stderr, /new clones|to make them commit as/);
+      assert.doesNotMatch(run.stdout + run.stderr, /New clones|new-clones/);
     });
 
     test('a variable the guard refuses, set in this shell, is a warning by name, never its value', () => {

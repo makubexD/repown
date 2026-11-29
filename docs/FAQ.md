@@ -12,7 +12,7 @@ Short answers, each with where to read more. Every scenario, with diagrams, is i
 | --- | --- | --- | --- | --- |
 | `git config user.email` by hand in each repo | yes, if you never forget | no | no | Forgetting once publishes the wrong address permanently |
 | `includeIf "gitdir:~/work/"` in global config | yes, by folder | only if each folder's config also sets `credential.https://github.com.username` | no | Depends on where a repo happens to be cloned; a clone anywhere else inherits the default |
-| `includeIf "hasconfig:remote.*.url:…"` in global config (git 2.36+) | yes, by the remote's URL as written | only if the included file also sets `credential.https://github.com.username` | no | Matches the URL as text: another case, a `user@` part or an alias is missed. It complements repown rather than replaces it: `repown doctor` prints this rule so a new clone is right before it is pinned |
+| `includeIf "hasconfig:remote.*.url:…"` in global config (git 2.36+) | yes, by the remote's URL as written | only if the included file also sets `credential.https://github.com.username` | no | Matches the URL as text: another case, a `user@` part or an alias is missed. It complements repown rather than replaces it: `repown new-clones on` writes this rule for you, so a new clone is right before it is pinned |
 | SSH host aliases (`git@github-work:...`) | no | yes | no | Every remote URL has to be rewritten, and keys managed per account |
 | `gh auth switch` | no | only gh's *active* account, while gh is git's credential helper | no | Machine-wide: it breaks the other account's repos |
 | **repown** | yes, per clone | yes, per clone (GitHub over https; on SSH, your key decides) | yes, once `repown guard on`: every commit and tag the push would publish, and where it goes | one `repown setup` per clone |
@@ -58,11 +58,11 @@ destination: [card 8](HOW-IT-WORKS.md#8-push-refused-and-the-fix),
 [ADR-025](decisions/ADR-025-unpushed-advice-behind-an-unknown-destination.md).
 
 **New clones still commit as my work address until I run repown.** `repown doctor` shows it
-(`new clones  of octocat's repositories commit as …`) and prints a rule to paste once: git
-then uses the right identity in any clone of that account's repositories from the first
-commit. repown never writes it for you, because it goes in your global config
-([card 1](HOW-IT-WORKS.md#1-set-up-the-machine),
-[ADR-036](decisions/ADR-036-doctor-says-who-a-new-clone-commits-as.md)).
+under New clones, with the command that fixes it: `repown new-clones on <account>`. It
+shows what it will add to your global git config, asks, and checks that a fresh clone of
+that account's repositories now commits and signs in as it. `repown new-clones off
+<account>` undoes it ([card 1](HOW-IT-WORKS.md#1-set-up-the-machine),
+[ADR-037](decisions/ADR-037-repown-applies-the-new-clones-rule.md)).
 
 **I ran `repown setup` again and it said "already set up". Is that right?** Yes: the clone
 already uses that account as recorded, so it opens on that screen and Done changes nothing

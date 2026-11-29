@@ -7,28 +7,28 @@ See [SPEC.md](../SPEC.md).
 
 ## Measure first
 
-- [ ] 1. ADR-037 with its Measurements: `git config --global <key>` appends and wins,
+- [x] 1. ADR-037 with its Measurements: `git config --global <key>` appends and wins,
       `--unset` restores the file, git writes any name safely, the push username from the
       included file, and where git says home is.
       Docs: ADR-037.
 
 ## The command
 
-- [ ] 2. The probe also asks for the username a new clone sends, and a row is right only
+- [x] 2. The probe also asks for the username a new clone sends, and a row is right only
       when both are (`src/core/new-clones.ts`). The paste-text advice goes.
       Docs: none yet.
-- [ ] 3. `src/core/new-clones-rule.ts`: plan (or the reason it can't be applied), apply
+- [x] 3. `src/core/new-clones-rule.ts`: plan (or the reason it can't be applied), apply
       through git with the probe after, and remove. Tests N3, N5, N7-N11, P1, in a sandbox
       with its own `HOME`.
       Docs: none yet.
-- [ ] 4. `repown new-clones on|off [<account>]`, `--dry-run`, `--yes`: preview, question,
+- [x] 4. `repown new-clones on|off [<account>]`, `--dry-run`, `--yes`: preview, question,
       run, undo line (N3-N6), through the real CLI.
       Docs: README (commands table), HOW-IT-WORKS (a card), CONFIGURATION (What repown
       writes), TROUBLESHOOTING (each refusal), CONTRIBUTING (feature map).
 
 ## Doctor and the start screen
 
-- [ ] 5. Doctor's `New clones` section: rows by account, the consequence, the `fix:` line
+- [x] 5. Doctor's `New clones` section: rows by account, the consequence, the `fix:` line
       or why not (N1, N2); the `useConfigOnly` line only when no row is wrong; the closing
       line's note (N12).
       Docs: HOW-IT-WORKS card 1 (sample and table), TROUBLESHOOTING, FAQ, README.

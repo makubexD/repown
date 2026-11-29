@@ -259,6 +259,9 @@ async function rangeFor(git: Git, ref: PushRef, exclude: readonly string[]): Pro
   return known ? [ref.remoteSha + '..' + ref.localSha, ...exclude] : [ref.localSha, ...exclude];
 }
 
+/** reauthor rewrites this branch's commits no remote has, after asking; it never pushes (ADR-026). */
+const REAUTHOR_FIX = 'fix: repown reauthor   (on that branch: rewrites the unpushed ones as the pinned account; asks first, never pushes)';
+
 /** Each commit shows the address that is WRONG -- the committer's, when the author is right. */
 function foreignRefusal(ref: PushRef, foreign: readonly CommitIdentity[], expected: string): Refusal {
   const shown = foreign.slice(0, 10).map((commit) => {
@@ -271,7 +274,7 @@ function foreignRefusal(ref: PushRef, foreign: readonly CommitIdentity[], expect
   return {
     reason: foreign.length + ' commit(s) bound for ' + ref.remoteRef +
             ' were not authored as ' + expected + ', or were committed by someone else.',
-    detail: [...shown, ...more, '', 'These addresses become permanent once pushed.'],
+    detail: [...shown, ...more, '', 'These addresses become permanent once pushed.', REAUTHOR_FIX],
   };
 }
 

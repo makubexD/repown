@@ -127,7 +127,10 @@ Windows and macOS, so watch path separators, `.exe`, `process.platform` and line
   wrong (a rule that was there before is never removed, only moved to the end);
   `removeRule` takes back only rules the global file itself holds (`Git.globalValues`,
   never through `include.path`), and the file only while it is the three keys repown writes
-  and nothing else includes it. A read that fails is an error, never "nothing there".
+  and no rule in any file git reads still includes it (`Git.effectiveEntries`). A read that
+  fails is an error, never "nothing there": `git config` exits 1 both for "not set" and for
+  a file it can't open, and only a silent 1 is "not set". The command claims only the
+  address it asked git about, never the sign-in.
   `repown new-clones on|off` previews and asks first,
   as `repown fix` does; nothing else may write global config. `src/commands/new-clones-report.ts`
   prints the New clones section for both doctor and bare `repown new-clones`.

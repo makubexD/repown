@@ -105,7 +105,12 @@ new ADR leaves unmeasured also goes into [Residual risks](#residual-risks).
   `fix:` line on a git older than 2.36 too, where the command then refuses by version.
   `repown accounts remove` does not mention a rule written for that account; `repown
   new-clones off <account>` still removes it. When `on` created the global config file,
-  `off` leaves it behind, empty. Only github.com is covered.
+  `off` leaves it behind, empty. A rule of repown's that has to move to the end stays
+  where it is when its section holds anything else (a comment, another key): git writes
+  the key back into that section, so `on` keeps failing its own check, and says so. Rules
+  written while the global config was another file (the XDG file before `~/.gitconfig`
+  existed, or another `GIT_CONFIG_GLOBAL`) are not removed by `off`: it names the file
+  that holds them and keeps the file they include. Only github.com is covered.
 - **The machine default is read from a fresh folder under the temporary folder**
   ([ADR-033](ADR-033-the-first-meet-says-where-you-are.md)). When the home folder is itself
   a git repository and the temporary folder is inside it, that repository's config and

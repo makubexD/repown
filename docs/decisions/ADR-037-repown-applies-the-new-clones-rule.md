@@ -73,13 +73,27 @@ git 2.50.1.windows.1, 2026-11-29, under a temporary home folder with no system c
   not be asked.
 - **`off` removes only its own, and needs no registry:** the rules the global file itself
   holds with that path, and the file only while it is the three keys repown writes with
-  that login as the username, and no rule outside the global file still includes it. The
-  undo has to work after the account is removed or re-recorded, so the login alone is
-  enough (it must have github.com's shape, since it names a file). When git can't be read
-  it says so; it never says "nothing to remove" for a state it could not see.
-- **The sign-in is claimed only when asked.** After writing, git is asked which username
-  an https clone of that account's repository sends; `and sign in as <login> over https`
-  is printed only when it is that account.
+  that login as the username. The undo has to work after the account is removed or
+  re-recorded, so the login as typed is enough (it must have github.com's shape, since it
+  names a file; the recorded spelling is tried when nothing is there under the typed one).
+- **The sign-in is written, never claimed.** The file carries the username, measured to
+  apply, but the command reports only the address it asked git about. A second review
+  showed the cheap check (`--get-urlmatch`, most specific wins) is not how git picks a
+  credential username (every match in read order, the last wins: ADR-033), so a later
+  `[credential] username` could make the claim false.
+- **A read that decides a write or a deletion must succeed.** `git config` exits 1 for
+  "not set" and also when it can't open a file (measured: `Permission denied` on
+  stderr); only a silent 1 is "not set". Anything else refuses: an unreadable config is
+  never "no rules".
+- **`off` deletes the file only when nothing git reads includes it**, looked for after
+  its own rules are gone, across every file and every include key (`include.path`,
+  any `includeIf`), with `~/` and absolute spellings compared as paths. Otherwise the
+  file stays and the file holding the rule is named. `off` says what it removed, by
+  count, and no longer says who new clones commit as afterwards: it did not ask.
+- **A run tracks what it writes as it writes it** and takes back exactly that; the plan
+  is made again just before each account is written, and a plan that no longer matches
+  the preview is not applied. Two recorded accounts that differ only by case share one
+  file where the file system folds case: the first is written, the second refused.
 - **Doctor says it plainly, in its own section**, `New clones (before you run repown in
   them)`: one row per account with the account as the label, and under a wrong row one
   sentence saying what goes wrong and one `fix:` line with the command. The pasted text is

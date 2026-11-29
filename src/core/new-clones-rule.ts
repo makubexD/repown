@@ -1,21 +1,26 @@
-// The rule that makes a new clone commit and sign in as its owner's account, planned, written
-// and removed through git itself (ADR-037). Two places are written, and only after the caller
-// has shown the plan: a new `~/.gitconfig-<login>` file, and `includeIf` rules in the global
-// git config, which `git config --global` appends at the end, where they are read last
-// (measured). A run takes back only what that run added, and `off` only what the global file
-// itself holds: a rule or a file it can't vouch for is left, and said.
+// The rule that makes a new clone commit as its owner's account, planned, written and removed
+// through git itself (ADR-037). Two places are written, and only after the caller has shown
+// the plan: a new `~/.gitconfig-<login>` file, and `includeIf` rules in the global git config,
+// which `git config --global` appends at the end, where they are read last (measured).
+//
+// What keeps it safe: a run takes back only what that run wrote (tracked as it writes, never
+// inferred from the plan); every read that decides a write or a deletion is a Result, and a
+// read that failed refuses; `off` removes only rules the global file itself holds, and deletes
+// the file only when nothing git reads still includes it.
 
 import { rename, rm, stat } from 'node:fs/promises';
-import { join } from 'node:path';
-import type { Git } from './git.ts';
+import { join, resolve } from 'node:path';
+import type { ConfigEntry, Git } from './git.ts';
 import type { MachineDefault } from './machine-default.ts';
-import { FORMS, PREFIX, readNewClones, ruleCondition, wrongForms, type CloneForm, type NewClones } from './new-clones.ts';
+import { FORMS, readNewClones, ruleCondition, wrongForms, type CloneForm, type NewClones } from './new-clones.ts';
 import { err, ok, type Result } from './result.ts';
 import { gitIgnoresHasconfig } from './version.ts';
 
 type KeyValue = readonly [key: string, value: string];
 
 const USERNAME_KEY = 'credential.https://github.com.username';
+/** Every key through which git includes a file. */
+const INCLUDES = '^(include|includeif\\..*)\\.path$';
 
 export interface RulePlan {
   readonly login: string;
@@ -25,7 +30,7 @@ export interface RulePlan {
   readonly values: readonly KeyValue[];
   /** False when the file is already there with exactly these values. */
   readonly writeFile: boolean;
-  /** Rule keys this run adds: the only ones a failed run removes. */
+  /** Rule keys this run adds. */
   readonly add: readonly string[];
   /** Rule keys already in the global file with repown's path, but read too early: moved to the end. */
   readonly move: readonly string[];
@@ -89,18 +94,27 @@ function unwritable(entry: NewClones): string | null {
   return [entry.name, entry.email].some((value) => value.includes('\0')) ? 'its recorded name or address holds a character git can\'t store' : null;
 }
 
+/** git prints a key's section in lower case and keeps its subsection: compared that way. */
+function sameKey(a: string, b: string): boolean {
+  const plain = (key: string): string => key.replace(/^includeif\./i, 'includeif.');
+  return plain(a) === plain(b);
+}
+
 /**
  * Sorts each rule key: added when the global file has none, moved to the end when it holds
- * repown's path already (read too early to win), refused when it includes another file or is
- * set more than once. Ownership is read from the global file itself, never a file it includes.
+ * repown's path already (read too early to win), refused when any file git reads includes
+ * another path for it, or the global file sets it more than once. What a write would touch is
+ * read from the global file itself, never a file it includes.
  */
 async function withRules(entry: NewClones, target: Pick<RulePlan, 'file' | 'writeFile'>, keys: readonly string[], git: Git): Promise<Planned> {
+  const everywhere = await git.effectiveEntries(INCLUDES);
+  if (!everywhere.ok) return refused('your git config could not be read (' + everywhere.error + ')');
   const add: string[] = [];
   const move: string[] = [];
   for (const key of keys) {
     const own = await git.globalValues(key);
     if (!own.ok) return refused('the global git config could not be read (' + own.error + ')');
-    const other = [...own.value, ...await git.getAllConfigRaw(key, 'global')].find((value) => value !== shownFile(entry.login));
+    const other = [...own.value, ...everywhere.value.filter((held) => sameKey(held.key, key)).map((held) => held.value)].find((value) => value !== shownFile(entry.login));
     if (other !== undefined) return refused('a rule for ' + ruleUrl(key) + ' already includes ' + other);
     if (own.value.length > 1) return refused('the rule for ' + ruleUrl(key) + ' is set more than once in the global git config');
     (own.value.length === 1 ? move : add).push(key);
@@ -139,9 +153,12 @@ async function removeFile(file: string): Promise<boolean> {
   return !(await exists(file));
 }
 
-export interface Applied {
-  /** git now sends this account as the github.com username for an https clone of its repository. */
-  readonly signsIn: boolean;
+/** What a run has written so far: the only things it takes back. */
+interface Written {
+  created: boolean;
+  readonly added: string[];
+  /** Moved rules that were unset and not yet written back. */
+  readonly lost: string[];
 }
 
 /**
@@ -149,36 +166,50 @@ export interface Applied {
  * account is taken back, and that is an error. A write that fails, or throws, takes back the
  * ones before it.
  */
-export async function applyRule(plan: RulePlan, entry: NewClones, git: Git): Promise<Result<Applied>> {
-  const written = await write(plan, git);
-  if (!written.ok) return takenBack(plan, git, written.error);
+export async function applyRule(plan: RulePlan, entry: NewClones, git: Git): Promise<Result<void>> {
+  const done: Written = { created: false, added: [], lost: [] };
+  const written = await write(plan, done, git);
+  if (!written.ok) return takenBack(plan, done, git, written.error);
   const [after] = await readNewClones({ accounts: { [entry.login]: { name: entry.name, email: entry.email } }, unreadable: [] });
-  if (!after || !after.answers.ok || wrongForms(after).length > 0) {
-    return takenBack(plan, git, 'new clones still would not commit as ' + entry.email + ' with the rule in place');
-  }
-  const sent = await git.usernameWithRemote(PREFIX.https + entry.login + '/repository.git');
-  return ok({ signsIn: sent.ok && sent.value?.toLowerCase() === entry.login.toLowerCase() });
+  if (after && after.answers.ok && wrongForms(after).length === 0) return ok(undefined);
+  return takenBack(plan, done, git, 'new clones still would not commit as ' + entry.email + ' with the rule in place');
 }
 
-async function write(plan: RulePlan, git: Git): Promise<Result<void>> {
+async function write(plan: RulePlan, done: Written, git: Git): Promise<Result<void>> {
   try {
-    if (plan.writeFile && !(await createFile(plan, git))) return err('could not write ' + plan.file);
-    for (const key of plan.move) {
-      if (!(await git.unsetGlobal(key))) return err('could not move a rule in the global git config');
+    if (plan.writeFile) {
+      if (!(await createFile(plan, git))) return err('could not write ' + plan.file);
+      done.created = true;
     }
-    for (const key of [...plan.move, ...plan.add]) {
-      if (!(await git.setConfig(key, shownFile(plan.login), 'global'))) return err('could not write the global git config');
-    }
-    return ok(undefined);
+    return await writeRules(plan, done, git);
   } catch (cause) {
     return err('could not write: ' + (cause instanceof Error ? cause.message : String(cause)));
   }
 }
 
-/** Written beside the target and renamed into place, so the file is whole or absent, never partial. */
+/** One rule at a time, so a move never leaves more than one rule unset. */
+async function writeRules(plan: RulePlan, done: Written, git: Git): Promise<Result<void>> {
+  const set = (key: string): Promise<boolean> => git.setConfig(key, shownFile(plan.login), 'global');
+  for (const key of plan.move) {
+    if (!(await git.unsetGlobal(key))) return err('could not move a rule in the global git config');
+    done.lost.push(key);
+    if (!(await set(key))) return err('could not write the global git config');
+    done.lost.pop();
+  }
+  for (const key of plan.add) {
+    if (!(await set(key))) return err('could not write the global git config');
+    done.added.push(key);
+  }
+  return ok(undefined);
+}
+
+/**
+ * Written beside the target and renamed into place, so the file is whole or absent, never
+ * partial. False when a file appeared there since the plan: it is not repown's to replace.
+ */
 async function createFile(plan: RulePlan, git: Git): Promise<boolean> {
   const draft = plan.file + '.repown-new';
-  if (!(await removeFile(draft))) return false;
+  if (await exists(plan.file) || !(await removeFile(draft))) return false;
   for (const [key, value] of plan.values) {
     if (!(await git.addConfig(key, value, { file: draft }))) { await removeFile(draft); return false; }
   }
@@ -186,74 +217,101 @@ async function createFile(plan: RulePlan, git: Git): Promise<boolean> {
   return true;
 }
 
-/**
- * Takes back what this run wrote and nothing else: the rules it added, the file it created
- * and its draft. A rule it moved was there before, so it is put back if the move lost it.
- */
-async function takenBack(plan: RulePlan, git: Git, reason: string): Promise<Result<never>> {
-  let clean = true;
-  for (const key of plan.add) {
+/** Takes back what `done` records and nothing else. A read that fails is not "clean". */
+async function takenBack(plan: RulePlan, done: Written, git: Git, reason: string): Promise<Result<never>> {
+  let clean = await removeFile(plan.file + '.repown-new');
+  for (const key of done.added) {
     const own = await git.globalValues(key);
-    if (own.ok && own.value.length === 1 && own.value[0] === shownFile(plan.login)) clean = await git.unsetGlobal(key) && clean;
+    const ours = own.ok && own.value.length === 1 && own.value[0] === shownFile(plan.login);
+    clean = ours && await git.unsetGlobal(key) && clean;
   }
-  for (const key of plan.move) {
-    const own = await git.globalValues(key);
-    if (own.ok && own.value.length === 0) clean = await git.setConfig(key, shownFile(plan.login), 'global') && clean;
-  }
-  if (plan.writeFile) clean = await removeFile(plan.file + '.repown-new') && await removeFile(plan.file) && clean;
+  for (const key of done.lost) clean = await git.setConfig(key, shownFile(plan.login), 'global') && clean;
+  if (done.created) clean = await removeFile(plan.file) && clean;
   return err(reason + (clean ? '; what this run wrote has been removed' : '; not everything could be undone: check ' + plan.file + ' and your global git config'));
 }
 
-/** `ours`: deleted with the rules. `other`: left, repown can't vouch for it. `used`: left, a rule outside the global file includes it. */
-export type RemovalFile = 'absent' | 'ours' | 'other' | 'used';
-
 export interface Removal {
   readonly login: string;
+  readonly home: string;
+  readonly file: string;
   /** The rules the global file itself holds with repown's path for this account. */
   readonly rules: readonly string[];
-  readonly file: string;
-  readonly fileState: RemovalFile;
+  /** `ours`: the three keys repown writes, with this login. `other`: repown can't vouch for it. */
+  readonly fileState: FileState;
+  /** Config files with another rule that includes the file: while any does, the file stays. */
+  readonly includedBy: readonly string[];
 }
 
 /** What `off` would remove for this login. Read-only; an error when git could not be read. */
 export async function planRemoval(login: string, git: Git): Promise<Result<Removal>> {
   const rules: string[] = [];
-  let elsewhere = false;
   for (const key of FORMS.map((form) => ruleKey(form, login))) {
     const own = await git.globalValues(key);
     if (!own.ok) return err('the global git config could not be read (' + own.error + ')');
-    const mine = own.value.filter((value) => value === shownFile(login)).length;
-    if (mine === 1 && own.value.length === 1) rules.push(key);
-    elsewhere ||= (await git.getAllConfigRaw(key, 'global')).filter((value) => value === shownFile(login)).length > mine || (mine > 0 && own.value.length > 1);
+    if (own.value.length === 1 && own.value[0] === shownFile(login)) rules.push(key);
   }
   // Asked after the config was read: an unreadable config is the reason to give, not this.
   const home = await git.homeDir();
   if (!home) return err('git could not say where your home folder is');
   const file = join(home, '.gitconfig-' + login);
-  return ok({ login, rules, file, fileState: await removalFile(file, login, elsewhere, git) });
+  const including = await references(file, home, git);
+  if (!including.ok) return err('your git config could not be read (' + including.error + ')');
+  return ok({ login, home, file, rules, fileState: await removalFile(file, login, git), includedBy: filesBeyond(including.value, rules) });
+}
+
+/** Every include rule, in any file git reads, whose path is this file. */
+async function references(file: string, home: string, git: Git): Promise<Result<ConfigEntry[]>> {
+  const all = await git.effectiveEntries(INCLUDES);
+  if (!all.ok) return all;
+  const same = (path: string): string => process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path);
+  const expanded = (value: string): string => value.startsWith('~/') ? join(home, value.slice(2)) : value;
+  return ok(all.value.filter((entry) => same(expanded(entry.value)) === same(file)));
+}
+
+/** The files holding a reference other than the rules `off` removes (one entry per rule). */
+function filesBeyond(entries: readonly ConfigEntry[], rules: readonly string[]): string[] {
+  const left = [...entries];
+  for (const key of rules) {
+    const at = left.findIndex((entry) => sameKey(entry.key, key));
+    if (at >= 0) left.splice(at, 1);
+  }
+  return [...new Set(left.map((entry) => entry.file))];
 }
 
 /**
- * Whether `off` may delete the file: only one with the three keys repown writes and this
- * login as its username (the recorded name or address may have changed since), and only when
- * no rule outside the global file still includes it.
+ * Whether the file is one repown wrote: exactly the three keys, with this login as the
+ * username (the recorded name or address may have changed since).
  */
-async function removalFile(file: string, login: string, elsewhere: boolean, git: Git): Promise<RemovalFile> {
+async function removalFile(file: string, login: string, git: Git): Promise<FileState> {
   if (!(await exists(file))) return 'absent';
   const held = await git.fileEntries(file);
   if (!held.ok) return 'other';
   const keys = held.value.map(([key]) => key).sort().join(' ');
   const wanted = ['user.name', 'user.email', USERNAME_KEY].sort().join(' ');
   const username = held.value.find(([key]) => key === USERNAME_KEY)?.[1];
-  if (keys !== wanted || username !== login) return 'other';
-  return elsewhere ? 'used' : 'ours';
+  return keys === wanted && username === login ? 'ours' : 'other';
 }
 
-/** Removes what `planRemoval` listed. An error names what could not be removed. */
-export async function removeRule(removal: Removal, git: Git): Promise<Result<void>> {
+export interface Removed {
+  readonly rules: number;
+  readonly deleted: boolean;
+  /** Files with a rule that still includes the file, read after the rules were removed. */
+  readonly includedBy: readonly string[];
+}
+
+/**
+ * Removes the rules, then looks again: the file is deleted only when it is repown's and
+ * nothing git reads includes it any more. An error names what could not be done.
+ */
+export async function removeRule(removal: Removal, git: Git): Promise<Result<Removed>> {
   for (const key of removal.rules) {
     if (!(await git.unsetGlobal(key))) return err('could not remove the rule for ' + ruleUrl(key) + ' from the global git config');
   }
-  if (removal.fileState === 'ours' && !(await removeFile(removal.file))) return err('could not delete ' + removal.file);
-  return ok(undefined);
+  const kept = { rules: removal.rules.length, deleted: false };
+  if (removal.fileState !== 'ours') return ok({ ...kept, includedBy: removal.includedBy });
+  const including = await references(removal.file, removal.home, git);
+  if (!including.ok) return err('the rules were removed, but ' + removal.file + ' was kept: what still includes it could not be read (' + including.error + ')');
+  if (including.value.length > 0) return ok({ ...kept, includedBy: [...new Set(including.value.map((entry) => entry.file))] });
+  if (!(await removeFile(removal.file))) return err('the rules were removed, but ' + removal.file + ' could not be deleted');
+  return ok({ rules: removal.rules.length, deleted: true, includedBy: [] });
 }

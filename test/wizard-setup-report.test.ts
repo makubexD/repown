@@ -353,6 +353,16 @@ describe('S18 after a setup run', () => {
       assert.deepEqual(seen, { offered: 1, checked: 1 });
       assert.match(run.stderr, /set up · origin accepts the sign-in$/m);
     });
+
+    test('Done on a settled clone does not ask while something stops the next push', async () => {
+      assert.equal((await captureRun(RUN, undefined, null)).code, 0);
+      at.box.git('config', '--local', 'author.email', 'old@example.invalid');
+      const { signIn, seen } = step(true, 'pass');
+      const run = await captureRun([['review', 'done']], undefined, signIn);
+      assert.equal(run.code, 0, run.stderr);
+      assert.equal(seen.offered, 0);
+      assert.match(run.stderr, /sign-in not checked online: the next push will fail: /);
+    });
   });
 
   async function captureRun(script: Entry[], prompter?: Prompter, signIn?: SignInStep | null): Promise<{ code: number; stderr: string; stdout: string }> {

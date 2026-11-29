@@ -8,11 +8,9 @@ Seen on the owner's machine with 0.8.0's `repown doctor`:
 3. The section says who an unpinned clone commits as, not who it pushes as: the global config
    also set `credential.username` (and a `credential.https://github.com/<org>.username`).
 
-## Measured (git 2.50.1.windows.1, 2026-11-29)
-- `git config --get-urlmatch credential.username https://github.com/<org>/<repo>` picks the
-  path-specific entry, but `git credential fill` for that URL sends the clone's own pinned
-  username: with `credential.useHttpPath` off (git's default for github.com) the path is
-  dropped before matching, so a path-specific `credential.<url>.username` applies to no push.
+## Measured (git 2.50.1.windows.1, 2026-11-29; corrected after review)
+- Every matching `credential.<url>.username` applies, path included, in read order; the last
+  wins. A clone's local pin is read last, so it wins. The first probe missed this (it had a pin).
 
 ## Behaviour
 - `pushes as  <user>  (<file>)` under the email lines: the username git sends to github.com

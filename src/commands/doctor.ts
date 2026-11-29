@@ -344,12 +344,13 @@ function printDefault(machine: MachineDefault, registry: Result<Registry>): numb
 
 const DEFAULT_HEADING = "Machine default (who a clone repown hasn't pinned commits and pushes as)";
 
-/** Who such a clone signs in to github.com as, and the path-scoped usernames git never sends. */
+/** Who such a clone signs in to github.com as, and who clones under an organisation's path do. */
 function printPush(machine: MachineDefault): void {
-  const where = machine.pushFile ? '   (' + out.displayPath(out.printable(machine.pushFile)) + ')' : '';
-  out.field('pushes as', machine.pushUser ? out.printable(machine.pushUser) + where : 'none set: the credential helper picks the account');
-  for (const { url, user } of machine.unusedUsernames) {
-    out.field('', out.printable(url + ' -> ' + user) + ': never used (git drops the path unless credential.useHttpPath is on)');
+  const where = (file: string | null): string => file ? '   (' + out.displayPath(out.printable(file)) + ')' : '';
+  out.field('pushes as', machine.pushUser ? out.printable(machine.pushUser) + ' on github.com' + where(machine.pushFile) : 'none set: the credential helper picks the account');
+  for (const scoped of machine.scopedUsernames) {
+    const said = scoped.overridden ? ', overridden by a later entry' : '';
+    out.field('', 'under ' + out.printable(scoped.url + ': ' + scoped.user) + said + where(scoped.file));
   }
 }
 

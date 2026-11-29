@@ -591,11 +591,12 @@ describe('repown doctor output', () => {
       assert.doesNotMatch(on.stderr, /refuse to commit instead/);
     });
 
-    test('who an unpinned clone pushes as, a path-scoped username git never sends, and the optional advice', () => {
+    test('who an unpinned clone pushes as, who one under an organisation does, and the optional advice', () => {
       box.writeGlobalConfig('[credential]\n\thelper = manager\n\tusername = octo-work\n[credential "https://github.com/octo-org"]\n\tusername = octo-org-user\n[user]\n\temail = octo-work@example.invalid\n');
       const run = repown(['doctor'], box.dir, doctorEnv(bin));
-      assert.ok(run.stdout.includes(field('pushes as', 'octo-work   (' + displayPath(process.env['GIT_CONFIG_GLOBAL']!) + ')')), run.stdout);
-      assert.ok(run.stdout.includes(field('', 'https://github.com/octo-org -> octo-org-user: never used (git drops the path unless credential.useHttpPath is on)')), run.stdout);
+      const file = '   (' + displayPath(process.env['GIT_CONFIG_GLOBAL']!) + ')';
+      assert.ok(run.stdout.includes(field('pushes as', 'octo-work on github.com' + file)), run.stdout);
+      assert.ok(run.stdout.includes(field('', 'under https://github.com/octo-org: octo-org-user' + file)), run.stdout);
       const advice = run.stderr.split('\n').find((line) => line.includes('refuse to commit instead')) ?? '';
       assert.match(advice, /^ +optional: to make a clone repown hasn't pinned refuse to commit instead: remove user\.email from /);
       assert.ok(advice.includes(displayPath(process.env['GIT_CONFIG_GLOBAL']!)), advice);

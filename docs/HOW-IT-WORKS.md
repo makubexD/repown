@@ -159,8 +159,8 @@ $ repown new-clones on octocat
   Nothing else in your config is touched.
   Undo at any time:  repown new-clones off octocat
 
-Make new clones commit as octocat? [y/N] y
-OK    new-clones octocat: new clones now commit as octocat@example.invalid and sign in as octocat
+  Make new clones commit as octocat? [y/N] y
+OK    new-clones octocat: new clones now commit as octocat@example.invalid, and sign in as octocat over https
 ```
 
 | You run | It does |
@@ -169,15 +169,18 @@ OK    new-clones octocat: new clones now commit as octocat@example.invalid and s
 | `repown new-clones on <account>` | shows what it will write and the undo, asks (default No), writes it through git, then asks git again and says what a new clone now commits as. With no account, every account whose row is wrong |
 | `repown new-clones on --dry-run` | the preview only: every key and value, so you can do it by hand instead |
 | `repown new-clones on --yes` | no question (a script, or no terminal: without it, and without a terminal, nothing is written) |
-| `repown new-clones off <account>` | removes what `on` wrote: its rules, and the file while its content is still what repown wrote (a file you edited is named and kept). Shows it first and asks; `--dry-run` and `--yes` as above |
+| `repown new-clones off <account>` | removes what `on` wrote: the rules your global config file itself holds for that account, and the file while it is still the three keys repown writes (a file you edited, or one a rule elsewhere still includes, is named and kept). Shows it first and asks; `--dry-run` and `--yes` as above. It works after the account is no longer recorded |
 
 What it writes is two things and nothing else: a new file `~/.gitconfig-<login>` with the
 account's recorded name, address and github.com username, and one rule per URL form in your
 global git config that makes git read that file in a repository whose remote starts with
 that account. git appends the rule at the end, where it is read after every other value, so
-it wins over the default and over any rule already there (measured). It checks its own
-work: if a new clone still would not commit as the account, it removes what it wrote and
-exits 1.
+it wins over the default and over any rule already there (measured). A rule for that
+account that is already there but read too early is moved to the end, and the preview
+says so. The file is written whole or not at all. It checks its own work: if a new clone
+still would not commit as the account, it takes back what that run wrote (never a rule
+that was there before) and exits 1. The last line says `and sign in as <login> over https`
+only when git, asked, answers that account; an ssh clone signs in with its key.
 
 Good to know, all measured: git matches the remote URL **as written** (another case, a
 `user@` part, a port or an `insteadOf` alias is another URL, and such a clone still commits
@@ -191,11 +194,14 @@ It refuses, writing nothing, when:
 | It says | Because |
 | --- | --- |
 | `the default address is set for every git command (-c or GIT_CONFIG_*), which outranks any file` | no file can change the answer; remove that setting from your shell or tool |
-| `<file> exists with other content` | `~/.gitconfig-<login>` is yours; move or remove it, or add the rule by hand (`--dry-run` shows it) |
+| `<file> exists with other content (repown new-clones off <login> removes one repown wrote)` | `~/.gitconfig-<login>` is not what `on` would write now: yours, or repown's from before the account's name or address changed. Run `off` first if it is repown's; otherwise move it, or add the rule by hand (`--dry-run` shows it) |
+| `the rule for <url> is set more than once in the global git config` | repown won't choose between two; remove one |
+| `its recorded name or address holds a character git can't store` | record the account again (`repown accounts add`) |
+| `the global git config could not be read (<reason>)` | git can't parse it; the reason names the line |
 | `a rule for <url> already includes <file>` | you already have a rule for that account's URLs; setting it again would replace yours |
 | `this git is older than 2.36, which ignores the rule` | update git |
 | `"<name>" is not a recorded account …` / `<login> is not a github.com account …` | record it (`repown accounts add`); the rule is measured for github.com only |
-| `new clones still would not commit as <address> with the rule in place; what was written has been removed` | something outranks the rule (usually a value set for every command that a file also sets); nothing was left behind |
+| `new clones still would not commit as <address> with the rule in place; what this run wrote has been removed` | something outranks the rule (usually a value set for every command that a file also sets). If it ends `not everything could be undone: check …` instead, look at the file and the config it names |
 
 | Line | Means |
 | --- | --- |

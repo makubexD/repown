@@ -8,8 +8,8 @@ commands. How a release is cut: [docs/RELEASING.md](docs/RELEASING.md).
 ## [Unreleased]
 
 ### Added
-- `repown new-clones on [<account>]` makes a clone you have just made commit and sign in as
-  its owner's account from the first commit, before repown is run in it. It shows what it
+- `repown new-clones on [<account>]` makes a clone you have just made commit as its owner's
+  account from the first commit (and sign in as it, over https), before repown is run in it. It shows what it
   will add to your global git config and the undo, asks, writes it through git, and checks
   that it worked. `repown new-clones off <account>` removes it, and bare `repown new-clones`
   shows who new clones commit as. The start screen offers it as **Make new clones commit as

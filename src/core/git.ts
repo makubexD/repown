@@ -304,7 +304,36 @@ export class Git {
    */
   async homeDir(): Promise<string | null> {
     const home = output(await this.spawnGit(['-c', 'repown.home=~/', 'config', '--type=path', '--get', 'repown.home']));
-    return home ? home.replace(/[\\/]+$/, '') : null;
+    // A home that is the root itself keeps its one separator.
+    return home ? home.replace(/[\\/]+$/, '') || home.slice(0, 1) : null;
+  }
+
+  /**
+   * A key's values in the global file ITSELF, not in a file it includes: what a write or an
+   * unset there would touch (ADR-037). Empty when unset; an error when git can't read it.
+   */
+  async globalValues(key: string): Promise<Result<string[]>> {
+    const result = await this.spawnGit(['config', '--global', '--get-all', key]);
+    if (result.code === 1 && !result.timedOut) return ok([]);
+    if (!succeeded(result)) return err(networkReason(result));
+    const values = result.stdout.split('\n');
+    if (values[values.length - 1] === '') values.pop();
+    return ok(values);
+  }
+
+  /** Removes a single-valued key from the global file itself. True only when git removed it. */
+  async unsetGlobal(key: string): Promise<boolean> {
+    return succeeded(await this.spawnGit(['config', '--global', '--unset', key]));
+  }
+
+  /**
+   * The github.com username git would send from a clone whose remote is `url`, by the same
+   * one-command remote as `emailWithRemote` (measured, ADR-037). Null when none is set.
+   */
+  async usernameWithRemote(url: string): Promise<Result<string | null>> {
+    const result = await this.spawnGit(['-c', 'remote.repown-probe.url=' + url, 'config', '--get-urlmatch', 'credential.username', 'https://github.com']);
+    if (result.code === 0) return ok(result.stdout.trim());
+    return result.code === 1 && !result.timedOut ? ok(null) : err(networkReason(result));
   }
 
   /** Every key and value one config file holds on its own, in order; an error when git can't read it. */

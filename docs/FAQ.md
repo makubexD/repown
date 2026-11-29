@@ -60,8 +60,8 @@ destination: [card 8](HOW-IT-WORKS.md#8-push-refused-and-the-fix),
 **New clones still commit as my work address until I run repown.** `repown doctor` shows it
 under New clones, with the command that fixes it: `repown new-clones on <account>`. It
 shows what it will add to your global git config, asks, and checks that a fresh clone of
-that account's repositories now commits and signs in as it. `repown new-clones off
-<account>` undoes it ([card 1](HOW-IT-WORKS.md#1-set-up-the-machine),
+that account's repositories now commits as it (and, over https, signs in as it). `repown
+new-clones off <account>` undoes it ([card 1](HOW-IT-WORKS.md#1-set-up-the-machine),
 [ADR-037](decisions/ADR-037-repown-applies-the-new-clones-rule.md)).
 
 **I ran `repown setup` again and it said "already set up". Is that right?** Yes: the clone

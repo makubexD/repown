@@ -54,14 +54,32 @@ git 2.50.1.windows.1, 2026-11-29, under a temporary home folder with no system c
   URL form whose answer is wrong, each with `path = ~/.gitconfig-<login>`. Never a clone's
   config, the system config, an existing rule, or the default identity.
 - **It checks its own work.** If a new clone still would not commit as the account after
-  writing, it says so, removes what it added, and exits 1.
+  writing, it says so, takes back what that run wrote, and exits 1.
+- **A run takes back only what that run added** (found in review: the first version removed
+  every rule with repown's path, including ones that were there before). The plan sorts
+  each rule: *add* when the global file has none; *move* to the end when the global file
+  already holds repown's path for it but something read later wins (the preview says so);
+  refuse when it includes another file or is set more than once. A failed run removes its
+  added rules and the file it created, and puts back a moved rule if the move lost it.
+- **The file is whole or absent.** It is written beside its target and renamed into place,
+  and a recorded value git can't store is refused before anything is written.
+- **Ownership is read from the global file itself**, never through `include.path`: a rule
+  kept in an included file is not repown's to move or remove (ADR-030 names the file for
+  the same reason). An unset that removed nothing is a failure, not a success.
 - **It refuses, writing nothing,** when the default address is set for every command (no
   file outranks `-c` or `GIT_CONFIG_*`); when `~/.gitconfig-<login>` exists with other
   content; when a rule for the same URL already includes another file; when git is older
   than 2.36; when the account is not one doctor asks about (ADR-036); and when git could
   not be asked.
-- **`off` removes only its own:** the rules whose path is that file, and the file only
-  when its content is still exactly what `on` writes for that account.
+- **`off` removes only its own, and needs no registry:** the rules the global file itself
+  holds with that path, and the file only while it is the three keys repown writes with
+  that login as the username, and no rule outside the global file still includes it. The
+  undo has to work after the account is removed or re-recorded, so the login alone is
+  enough (it must have github.com's shape, since it names a file). When git can't be read
+  it says so; it never says "nothing to remove" for a state it could not see.
+- **The sign-in is claimed only when asked.** After writing, git is asked which username
+  an https clone of that account's repository sends; `and sign in as <login> over https`
+  is printed only when it is that account.
 - **Doctor says it plainly, in its own section**, `New clones (before you run repown in
   them)`: one row per account with the account as the label, and under a wrong row one
   sentence saying what goes wrong and one `fix:` line with the command. The pasted text is
@@ -85,6 +103,7 @@ git 2.50.1.windows.1, 2026-11-29, under a temporary home folder with no system c
 | Judge a row by the username too | With no username set, every account would read as wrong, including the default's own. |
 | Show only the wrong rows | The right ones show what was checked, one line each. |
 | Remove the rule by deleting its section | `--remove-section` would take keys the user added to it. `--unset` of the one key leaves those. |
+| Refuse when a rule of repown's is already there but loses | That state follows from ordinary use (a default set later lands after the rules), and moving the rule is the fix the user would make by hand. |
 
 ## Consequences
 

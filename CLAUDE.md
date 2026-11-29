@@ -123,9 +123,12 @@ Windows and macOS, so watch path separators, `.exe`, `process.platform` and line
   `~/.gitconfig-<login>` file (through `git config --file`) and one `includeIf` rule per
   wrong URL form in the global git config (`git config --global`, which appends, so the
   rule is read last: measured). `planRule` is read-only and names why it can't; `applyRule`
-  asks git again afterwards and removes what it wrote when the answer is still wrong;
-  `removeRule` takes back only rules whose path is that file, and the file only while its
-  content is exactly what repown writes. `repown new-clones on|off` previews and asks first,
+  asks git again afterwards and takes back what THAT RUN wrote when the answer is still
+  wrong (a rule that was there before is never removed, only moved to the end);
+  `removeRule` takes back only rules the global file itself holds (`Git.globalValues`,
+  never through `include.path`), and the file only while it is the three keys repown writes
+  and nothing else includes it. A read that fails is an error, never "nothing there".
+  `repown new-clones on|off` previews and asks first,
   as `repown fix` does; nothing else may write global config. `src/commands/new-clones-report.ts`
   prints the New clones section for both doctor and bare `repown new-clones`.
 - `src/core/reauthor.ts` is the only code that rewrites history: it fetches the destination

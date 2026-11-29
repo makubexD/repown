@@ -85,7 +85,7 @@ describe('repown new-clones', () => {
     assert.match(run.stdout, / {14}user\.name = Octo Cat\n {14}user\.email = octocat@example\.invalid\n {14}credential\.https:\/\/github\.com\.username = octocat\n/);
     assert.match(run.stdout, / {14}https:\/\/github\.com\/octocat\/…  ->  ~\/\.gitconfig-octocat\n {14}git@github\.com:octocat\/…  ->  ~\/\.gitconfig-octocat\n {14}ssh:\/\/git@github\.com\/octocat\/…  ->  ~\/\.gitconfig-octocat\n/);
     assert.match(run.stdout, /Undo at any time: {2}repown new-clones off octocat/);
-    assert.match(run.stdout, /OK {4}new-clones octocat: new clones now commit as octocat@example\.invalid and sign in as octocat/);
+    assert.match(run.stdout, /OK {4}new-clones octocat: new clones now commit as octocat@example\.invalid, and sign in as octocat over https\n/);
     for (const url of URLS) {
       assert.equal(inClone(url, 'user.email'), 'octocat@example.invalid', url);
       assert.equal(inClone(url, 'user.name'), 'Octo Cat', url);
@@ -135,7 +135,7 @@ describe('repown new-clones', () => {
     execFileSync('git', ['config', '--file', ruleFile(), 'core.editor', 'vi']);
     const off = repown(['off', 'octocat', '--yes']);
     assert.equal(off.status, 0, off.stderr);
-    assert.match(off.stdout, /kept {4}.*\(its content is no longer what repown wrote\)/);
+    assert.match(off.stdout, /kept {4}.*\(repown can't tell it wrote this file as it is now\)/);
     assert.equal(existsSync(ruleFile()), true);
     assert.doesNotMatch(globalText(), /includeIf/);
   });
@@ -164,7 +164,7 @@ describe('repown new-clones', () => {
     const before = globalText();
     const run = repown(['on', 'octocat', '--yes'], FORCED);
     assert.equal(run.status, 1);
-    assert.match(run.stderr, /FAIL {2}new-clones octocat: new clones still would not commit as octocat@example\.invalid with the rule in place; what was written has been removed/);
+    assert.match(run.stderr, /FAIL {2}new-clones octocat: new clones still would not commit as octocat@example\.invalid with the rule in place; what this run wrote has been removed/);
     assert.equal(globalText(), before);
     assert.equal(existsSync(ruleFile()), false);
   });
@@ -193,6 +193,105 @@ describe('repown new-clones', () => {
     assert.equal(existsSync(ruleFile()), false);
   });
 
+  test('a rule of repown\'s that is read too early is moved to the end, and said; a failed run leaves it where the user had it', () => {
+    assert.equal(repown(['on', 'octocat', '--yes']).status, 0);
+    // What `git config --global user.email` leaves when the default lived elsewhere: a later [user] that outranks the rules.
+    writeFileSync(process.env['GIT_CONFIG_GLOBAL']!, globalText() + '[user]\n\temail = octo-work@example.invalid\n');
+    assert.equal(inClone(URLS[0]!, 'user.email'), 'octo-work@example.invalid');
+    const dry = repown(['on', 'octocat', '--dry-run']);
+    assert.match(dry.stdout, /move to the end of your global git config \(already there, but read too early to win\):/);
+    assert.doesNotMatch(dry.stdout, /create {2}/, 'the file is already repown\'s');
+    const run = repown(['on', 'octocat', '--yes']);
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    for (const url of URLS) assert.equal(inClone(url, 'user.email'), 'octocat@example.invalid', url);
+    assert.equal(globalText().match(/includeIf/g)?.length, 3, 'moved, not doubled');
+  });
+
+  test('a run that fails takes back only what it added: rules that were there before stay', () => {
+    assert.equal(repown(['on', 'octocat', '--yes']).status, 0);
+    const before = globalText();
+    const run = repown(['on', 'octocat', '--yes'], FORCED);
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /new clones still would not commit as octocat@example\.invalid with the rule in place/);
+    assert.equal(globalText().match(/includeIf/g)?.length, 3, 'the three rules from the earlier run are still there');
+    assert.equal(existsSync(ruleFile()), true, 'so is the file: this run did not create it');
+    assert.equal(globalText().replace(/\s+/g, ' '), before.replace(/\s+/g, ' '), 'the same rules, whatever their order');
+  });
+
+  test('a hand-written rule with the same path, above the default: moved, never deleted', () => {
+    box.writeGlobalConfig('[includeIf "hasconfig:remote.*.url:https://github.com/octocat/**"]\n\tpath = ~/.gitconfig-octocat\n' + DEFAULT_WORK);
+    const failed = repown(['on', 'octocat', '--yes'], FORCED);
+    assert.equal(failed.status, 1);
+    assert.match(globalText(), /hasconfig:remote\.\*\.url:https:\/\/github\.com\/octocat\/\*\*"\]\n\tpath = ~\/\.gitconfig-octocat/, 'the user\'s rule survives a failed run');
+    assert.equal(existsSync(ruleFile()), false, 'the file this run created is gone');
+    assert.equal(repown(['on', 'octocat', '--yes']).status, 0);
+    assert.equal(inClone(URLS[0]!, 'user.email'), 'octocat@example.invalid');
+  });
+
+  test('a recorded address git can\'t store is refused before anything is written', () => {
+    record({ ...ACCOUNTS, octocat: { name: 'Octo Cat', email: 'octo\u0000cat@example.invalid' } });
+    const before = globalText();
+    const run = repown(['on', 'octocat', '--yes']);
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /FAIL {2}new-clones octocat: its recorded name or address holds a character git can't store/);
+    assert.equal(globalText(), before);
+    assert.deepEqual(readdirSync(home).filter((name) => name.startsWith('.gitconfig-')), []);
+  });
+
+  test('off still undoes it after the account is no longer recorded, or was re-recorded with another address', () => {
+    assert.equal(repown(['on', 'octocat', '--yes']).status, 0);
+    const before = DEFAULT_WORK;
+    record({ 'octo-work': ACCOUNTS['octo-work'] });
+    const off = repown(['off', 'octocat', '--yes']);
+    assert.equal(off.status, 0, off.stdout + off.stderr);
+    assert.equal(globalText(), before);
+    assert.equal(existsSync(ruleFile()), false);
+    const odd = repown(['off', '../etc', '--yes']);
+    assert.equal(odd.status, 1);
+    assert.match(odd.stderr, /is not an account name repown could have written a rule for/);
+  });
+
+  test('rules kept in a file the global config includes are not repown\'s to remove, and the file they include is kept', () => {
+    assert.equal(repown(['on', 'octocat', '--yes']).status, 0);
+    const rules = globalText().slice(DEFAULT_WORK.length);
+    writeFileSync(join(home, 'extra.inc'), rules);
+    box.writeGlobalConfig(DEFAULT_WORK + '[include]\n\tpath = ~/extra.inc\n');
+    const off = repown(['off', 'octocat', '--yes']);
+    assert.equal(off.status, 0, off.stdout + off.stderr);
+    assert.match(off.stdout, /octocat: nothing to remove/);
+    assert.match(off.stdout, /kept {4}.*\(a rule outside your global git config file still includes it\)/);
+    assert.equal(readFileSync(join(home, 'extra.inc'), 'utf8'), rules);
+    assert.equal(existsSync(ruleFile()), true);
+  });
+
+  test('off says git could not be read, never "nothing to remove", when the global config can\'t be parsed', () => {
+    assert.equal(repown(['on', 'octocat', '--yes']).status, 0);
+    writeFileSync(process.env['GIT_CONFIG_GLOBAL']!, globalText() + '[broken\n');
+    const off = repown(['off', 'octocat', '--yes']);
+    assert.equal(off.status, 1);
+    assert.match(off.stderr, /FAIL {2}new-clones octocat: the global git config could not be read \(/);
+    assert.doesNotMatch(off.stdout, /nothing to remove/);
+    assert.equal(existsSync(ruleFile()), true);
+  });
+
+  test('the sign-in is said only when git answers this account: not when the user\'s own https rule sets only the address', () => {
+    writeFileSync(join(home, 'mine.inc'), '[user]\n\temail = octocat@example.invalid\n');
+    box.writeGlobalConfig(DEFAULT_WORK + '[includeIf "hasconfig:remote.*.url:https://github.com/octocat/**"]\n\tpath = ~/mine.inc\n');
+    const run = repown(['on', 'octocat', '--yes']);
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    assert.match(run.stdout, /OK {4}new-clones octocat: new clones now commit as octocat@example\.invalid\n/);
+    assert.doesNotMatch(run.stdout, /sign in as octocat over https/);
+    assert.match(globalText(), /path = ~\/mine\.inc/, 'the user\'s rule is untouched');
+  });
+
+  test('no github.com account recorded: on says none was asked about, never that all are right', () => {
+    record({ lab: { name: 'Octo Lab', email: 'lab@example.invalid', host: 'generic' } });
+    const run = repown(['on', '--yes']);
+    assert.equal(run.status, 0);
+    assert.match(run.stdout, /OK {4}new-clones no recorded github\.com account to ask about/);
+    assert.doesNotMatch(run.stdout, /already commit as it/);
+  });
+
   test('an account that is not recorded, or not github.com\'s, is refused by name', () => {
     record({ ...ACCOUNTS, lab: { name: 'Octo Lab', email: 'lab@example.invalid', host: 'generic' } });
     const unknown = repown(['on', 'nobody', '--yes']);
@@ -218,6 +317,7 @@ describe('repown new-clones', () => {
     const before = globalText();
     const run = repown([]);
     assert.equal(run.status, 0, run.stderr);
+    assert.deepEqual(readdirSync(home), [], 'and writes nothing in the home folder');
     assert.equal(run.stdout, [
       '',
       'New clones (before you run repown in them)',

@@ -6,7 +6,8 @@
 import type { Git } from '../core/git.ts';
 import { outsideAnyRepository, readMachineDefault, type MachineDefault } from '../core/machine-default.ts';
 import { askedAbout, newClonesSaid, readNewClones, wrongForms, type NewClones } from '../core/new-clones.ts';
-import { applyRule, planRemoval, planRule, removeRule, shownFile, type Removal, type RulePlan } from '../core/new-clones-rule.ts';
+import { githubLogin } from '../core/hosts/github.ts';
+import { applyRule, planRemoval, planRule, removeRule, ruleUrl, shownFile, type Removal, type RulePlan } from '../core/new-clones-rule.ts';
 import { loadRegistry, type Registry } from '../core/registry.ts';
 import { copyableCommand } from '../core/shell.ts';
 import { confirm, interactive } from '../ui/prompt.ts';
@@ -16,12 +17,14 @@ import * as out from '../ui/format.ts';
 import { printNewClones } from './new-clones-report.ts';
 
 const TAG = 'new-clones';
+/** Said instead of "nothing to do": no account was asked about, so none is known to be right. */
+const NONE_ASKED = 'no recorded github.com account to ask about';
 
 async function status(): Promise<number> {
   const registry = await readableRegistry();
   if (!registry) return 1;
   const [entries, machine] = await Promise.all([readNewClones(registry), readMachineDefault()]);
-  if (entries.length === 0) { out.pass(TAG, 'no recorded github.com account to ask about'); return 0; }
+  if (entries.length === 0) { out.pass(TAG, NONE_ASKED); return 0; }
   printNewClones(entries, machine);
   out.line();
   return 0;
@@ -50,6 +53,7 @@ async function turnOn(args: Args): Promise<number> {
   const only = typed === undefined ? null : recordedLogin(registry, typed);
   if (typed !== undefined && !only) return 1;
   const [entries, machine] = await Promise.all([readNewClones(registry), readMachineDefault()]);
+  if (entries.length === 0) { out.pass(TAG, NONE_ASKED); return 0; }
   const chosen = entries.filter((entry) => only ? entry.login === only : wrongForms(entry).length > 0 || !entry.answers.ok);
   if (chosen.length === 0) { out.pass(TAG, 'nothing to do: new clones of every recorded account already commit as it'); return 0; }
   return outsideAnyRepository((git) => planAndApply(chosen, machine, git, args));
@@ -81,8 +85,8 @@ export function onPreview(ready: readonly Ready[]): string[] {
   const blocks = ready.flatMap(({ entry, plan }) => [
     '  ' + out.printable(entry.login) + ': new clones ' + out.printable(newClonesSaid(entry)),
     ...(plan.writeFile ? ['    create  ' + out.displayPath(out.printable(plan.file)), ...plan.values.map(([key, value]) => '              ' + out.printable(key + ' = ' + value))] : []),
-    '    add to your global git config, read for a clone of:',
-    ...plan.rules.map((key) => '              ' + out.printable(key.slice('includeIf.hasconfig:remote.*.url:'.length, -'/**.path'.length)) + '/…  ->  ' + out.printable(shownFile(plan.login))),
+    ...ruleLines('add to your global git config, read for a clone of:', plan.add, plan.login),
+    ...ruleLines('move to the end of your global git config (already there, but read too early to win):', plan.move, plan.login),
     '',
   ]);
   const undo = ready.map(({ entry }) => copyableCommand(['repown', 'new-clones', 'off', entry.login])).filter((command) => command !== null);
@@ -91,6 +95,11 @@ export function onPreview(ready: readonly Ready[]): string[] {
     ...blocks,
     '  Nothing else in your config is touched.', ...undo.map((command) => '  Undo at any time:  ' + command), '',
   ];
+}
+
+function ruleLines(title: string, keys: readonly string[], login: string): string[] {
+  if (keys.length === 0) return [];
+  return ['    ' + title, ...keys.map((key) => '              ' + out.printable(ruleUrl(key)) + '/…  ->  ' + out.printable(shownFile(login)))];
 }
 
 async function confirmed(args: Args, question: string): Promise<boolean> {
@@ -110,7 +119,9 @@ async function applyAll(ready: readonly Ready[], git: Git): Promise<number> {
   let failed = 0;
   for (const { entry, plan } of ready) {
     const applied = await applyRule(plan, entry, git);
-    if (applied.ok) { out.pass(TAG, out.printable(entry.login + ': new clones now commit as ' + entry.email + ' and sign in as ' + entry.login)); continue; }
+    // The sign-in is said only when git was asked and answered this account (https; an ssh clone uses its key).
+    const signIn = applied.ok && applied.value.signsIn ? ', and sign in as ' + entry.login + ' over https' : '';
+    if (applied.ok) { out.pass(TAG, out.printable(entry.login + ': new clones now commit as ' + entry.email + signIn)); continue; }
     failed++;
     out.fail(TAG, out.printable(entry.login + ': ' + applied.error));
   }
@@ -118,31 +129,57 @@ async function applyAll(ready: readonly Ready[], git: Git): Promise<number> {
   return failed;
 }
 
+/**
+ * Needs no registry: the undo must work after the account was removed or re-recorded. A
+ * recorded login gives its spelling; any other must have github.com's shape, since it names a file.
+ */
+async function removableLogin(typed: string): Promise<string | null> {
+  const registry = await loadRegistry();
+  const recorded = registry.ok ? Object.keys(registry.value.accounts).find((name) => name.toLowerCase() === typed.toLowerCase()) : undefined;
+  if (recorded ?? githubLogin(typed)) return recorded ?? typed;
+  out.fail(TAG, '"' + out.printable(typed) + '" is not an account name repown could have written a rule for');
+  return null;
+}
+
 async function turnOff(args: Args): Promise<number> {
-  const registry = await readableRegistry();
-  if (!registry) return 1;
-  const login = recordedLogin(registry, args.positional[0]!);
+  const login = await removableLogin(args.positional[0]!);
   if (!login) return 1;
-  const entry = { login, ...registry.accounts[login]! };
   return outsideAnyRepository(async (git) => {
-    const removal = await planRemoval(entry, git);
-    if (removal.rules.length === 0 && removal.fileState !== 'ours') { out.pass(TAG, out.printable(login + ': nothing to remove')); return 0; }
-    for (const line of offPreview(login, removal)) out.line(line);
+    const planned = await planRemoval(login, git);
+    if (!planned.ok) { out.fail(TAG, out.printable(login + ': ' + planned.error)); return 1; }
+    const removal = planned.value;
+    if (removal.rules.length === 0 && removal.fileState !== 'ours') return nothingToRemove(removal);
+    for (const line of offPreview(removal)) out.line(line);
     if (flagBool(args, 'dry-run')) { out.line('  (dry run -- nothing was changed)'); out.line(); return 0; }
     if (!await confirmed(args, 'Remove them?')) return 1;
-    return reportRemoved(login, await removeRule(removal, login, git));
+    return reportRemoved(login, await removeRule(removal, git));
   });
 }
 
-/** What `off` will remove; a file that is no longer what repown wrote is named and left. */
-function offPreview(login: string, removal: Removal): string[] {
-  const rules = removal.rules.map((key) => '              ' + out.printable(key.slice('includeIf.hasconfig:remote.*.url:'.length, -'/**.path'.length)) + '/…');
-  const file = removal.file ? out.displayPath(out.printable(removal.file)) : '';
+/** Nothing of repown's in the global file: a file left behind is named, never passed over. */
+function nothingToRemove(removal: Removal): number {
+  out.pass(TAG, out.printable(removal.login + ': nothing to remove'));
+  const kept = keptLine(removal);
+  if (kept) out.line(kept);
+  return 0;
+}
+
+function keptLine(removal: Removal): string | null {
+  const file = out.displayPath(out.printable(removal.file));
+  if (removal.fileState === 'other') return '    kept    ' + file + ' (repown can\'t tell it wrote this file as it is now)';
+  if (removal.fileState === 'used') return '    kept    ' + file + ' (a rule outside your global git config file still includes it)';
+  return null;
+}
+
+/** What `off` will remove; a file repown can't vouch for, or that is still used, is named and left. */
+function offPreview(removal: Removal): string[] {
+  const rules = removal.rules.map((key) => '              ' + out.printable(ruleUrl(key)) + '/…');
+  const kept = keptLine(removal);
   return [
-    '', '  These make new clones of ' + out.printable(login) + '\'s repositories commit as it, and will be removed:', '',
+    '', '  These make new clones of ' + out.printable(removal.login) + '\'s repositories commit as it, and will be removed:', '',
     ...(rules.length > 0 ? ['    from your global git config, the rules for a clone of:', ...rules] : []),
-    ...(removal.fileState === 'ours' ? ['    delete  ' + file] : []),
-    ...(removal.fileState === 'other' ? ['    kept    ' + file + ' (its content is no longer what repown wrote)'] : []),
+    ...(removal.fileState === 'ours' ? ['    delete  ' + out.displayPath(out.printable(removal.file))] : []),
+    ...(kept ? [kept] : []),
     '', '  Nothing else in your config is touched.', '',
   ];
 }

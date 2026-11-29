@@ -100,10 +100,16 @@ function ssoFix(link: string | null): string[] {
 /** How to sign in again, by helper; GCM's own command only where it was measured. */
 function signInFix(ctx: SignInContext): string[] {
   if (isGh(ctx.helper)) return ['gh signs in as its active account; undo it:  repown fix'];
+  // A username in the URL outranks the pin, so the URL is the fix (ADR-032), not a login as it.
+  if (ctx.fromUrl) return [fromUrlFix(ctx.account)];
   if (!ctx.helper) return ['no credential helper serves this URL; install Git Credential Manager, then: repown doctor --online'];
   if (!isGcm(ctx.helper)) return ['sign in again through the credential helper (' + ctx.helper + '); a push in a terminal asks'];
   const command = ctx.github && ctx.account ? gcmLogin(ctx.account) : null;
   return [command ? 'sign in again:  ' + command : 'sign in again through Git Credential Manager; a push in a terminal asks'];
+}
+
+function fromUrlFix(user: string | null): string {
+  return 'the push URL names ' + (user ?? 'a user') + ', so git signs in as it; remove it (repown status prints the command)';
 }
 
 /** GCM's sign-in for github.com (measured, GCM 2.6.1); null when no shell quotes the account. */
@@ -130,7 +136,7 @@ function denied(as: string, ctx: SignInContext): SignInReport {
   const message = ctx.remote + ' refused the push: git signed in as ' + as + ', not ' + pinned + ', and ' + as + ' can\'t push here.';
   if (!ctx.account) return { level: 'fail', message, fix: sshFix('the SSH key signs in as ' + as + '; see which key:  ', ctx) };
   if (ctx.account.toLowerCase() === pinned.toLowerCase()) return { level: 'fail', message, fix: storedFor(ctx) };
-  if (ctx.fromUrl) return { level: 'fail', message, fix: ['the push URL names ' + as + '; remove it (repown status prints the command)'] };
+  if (ctx.fromUrl) return { level: 'fail', message, fix: [fromUrlFix(as)] };
   const command = copyableCommand(['repown', 'use', pinned]);
   return { level: 'fail', message, fix: [command ? 'use the pinned account:  ' + command : 'pin ' + pinned + ' again with repown use'] };
 }

@@ -1,11 +1,11 @@
 # Docs deep pass: tasks
 
-Status: task 1 done; next task 2.
+Status: task 2 done; next task 3.
 
 - [x] 0. Plan: SPEC.md and this file
 - [x] 1. Fix: Done on a settled clone asks the sign-in only with nothing blocking (test first)
   - Docs: card 13, CHANGELOG.
-- [ ] 2. Fix: a URL username's rejected/missing sign-in advises removing it, no GCM login (test first)
+- [x] 2. Fix: a URL username's rejected/missing sign-in advises removing it, no GCM login (test first)
   - Docs: card 1, CHANGELOG.
 - [ ] 3. Fix: `repown use` points at `repown doctor --online` to verify the sign-in
   - Docs: README sample, CHANGELOG.

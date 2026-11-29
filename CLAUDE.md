@@ -143,6 +143,9 @@ Windows and macOS, so watch path separators, `.exe`, `process.platform` and line
   wraps at itself). The start screen is the same folder: `home-context.ts` reads
   (read-only), `home-flow.ts` is pure, `home-text.ts` holds the words, and `home-run.ts`
   draws through the Prompter (`show`, `choose`) and runs each action's own `run()`.
+  The `Clones` row, the setup hint and the clone list split the clones not set up into those
+  a recorded account owns and the others (`pendingSplit`, ADR-035); with nothing owned, or a
+  registry that could not be read, the row is the old single line.
   Record an account first refuses an account list it couldn't save (`writeProblem`,
   `registry.ts`), then asks setup's own new-account steps (`loginStep`, `profileSteps` in
   `setup-flow.ts`) through the engine's `runFlow`, then runs `accounts add` with every

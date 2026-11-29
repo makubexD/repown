@@ -22,7 +22,7 @@ See [SPEC.md](../SPEC.md).
 - [x] 4. Set up a clone found here lists owned clones first, with the owning account (H29),
       played in `test/wizard-screens.test.ts`.
       Docs: HOW-IT-WORKS (the list card and its diagram).
-- [ ] 5. ADR-035, amending ADR-033's `Clones` row; the ADR index; CHANGELOG.
+- [x] 5. ADR-035, amending ADR-033's `Clones` row; the ADR index; CHANGELOG.
       Docs: docs/decisions/README.md, CHANGELOG.md, CLAUDE.md if the structure notes change.
 
 ## Part C: phase 3 (ADR-036)

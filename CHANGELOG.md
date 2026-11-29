@@ -8,6 +8,11 @@ commands. How a release is cut: [docs/RELEASING.md](docs/RELEASING.md).
 ## [Unreleased]
 
 ### Changed
+- The start screen's `Clones` row no longer counts other people's clones as work to do. Once
+  one of your recorded accounts owns a clone that is not set up, it shows a line per group:
+  how many are set up, how many are `to set up: owned by your accounts`, and how many
+  `others` no recorded account owns. **Set up a clone found here** lists the owned clones
+  first, each with the account that owns it.
 - The setup wizard's prompt library, `@clack/prompts`, is updated from 1.8.1 to 1.9.0.
 
 ## [0.9.0] - 2026-11-29

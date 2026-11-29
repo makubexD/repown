@@ -88,7 +88,8 @@ new ADR leaves unmeasured also goes into [Residual risks](#residual-risks).
   end; a fine-grained token without write access and an OAuth app not authorised for SSO
   (each reported as a WARN with git's reason and exit `3`, never a pass); opening a URL
   without a shell, so the SSO link is printed, never opened; and GCM's forced
-  `github login`, measured only on Windows (GCM 2.6.1).
+  `github login`, measured only on Windows (GCM 2.6.1). How to measure one:
+  [CONTRIBUTING](../../CONTRIBUTING.md#measuring-a-sign-in-case-nobody-has-measured).
 - **The rule doctor prints matches a remote URL as text** ([ADR-036](ADR-036-doctor-says-who-a-new-clone-commits-as.md)).
   A clone made with the owner in another case, a `user@` part, a port or an `insteadOf`
   alias is not matched, and commits as the machine default until it is pinned. The

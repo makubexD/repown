@@ -129,6 +129,47 @@ with an installed repown.
 - **Commits** are one plain sentence saying what changes and why, like the existing
   history; no prefixes.
 
+## Measuring a sign-in case nobody has measured
+
+`repown doctor --online` classifies git's answer to one dry-run push
+([ADR-031](docs/decisions/ADR-031-doctor-online-asks-origin-with-a-dry-run-push.md),
+[ADR-032](docs/decisions/ADR-032-repown-guides-the-sign-in-until-origin-accepts.md)). Some
+answers were never seen, so they stay a WARN with git's reason, and are listed under
+[Residual risks](docs/decisions/README.md#residual-risks). If you have a machine or an
+organisation where one happens, this is how to measure it.
+
+**The command repown runs**, in the clone, with prompts off. It sends nothing:
+
+    GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never git push --dry-run --no-verify --no-recurse-submodules --porcelain origin HEAD:refs/heads/repown-sign-in-check
+
+    # PowerShell
+    $env:GIT_TERMINAL_PROMPT='0'; $env:GCM_INTERACTIVE='never'; git push --dry-run --no-verify --no-recurse-submodules --porcelain origin HEAD:refs/heads/repown-sign-in-check
+
+**What to record for every case:**
+
+1. The OS, `git --version`, the helper (`git config --get-urlmatch credential.helper
+   https://github.com`) and its version (`git credential-manager --version`).
+2. The command above: its exit code and its **whole** stderr.
+3. `repown doctor --online`, not in a pipe: its output, what it offered, and its exit code.
+4. Replace every account, organisation and repository name with `octocat`, `octo-org` and
+   `project`, and remove tokens and the query of any link, before pasting anything.
+
+**The cases:**
+
+| Case | Needs | Steps beyond the three above |
+| --- | --- | --- |
+| SAML SSO, end to end | an organisation that enforces SAML SSO, a clone of one of its repositories pinned to your account, and a stored sign-in that is not authorised for it (a fresh GCM sign-in, or revoke its SSO authorisation under GitHub's Settings, Applications) | run the command twice, and check the helper still holds the sign-in after the refusal (`git credential-manager github list`): git's source erases on a 401 only. In `repown doctor --online`, note the link printed, approve it in the browser, press Enter, and record the second answer. Repeat and press `q` instead |
+| A fine-grained token without write access | a fine-grained personal access token with read-only Contents on one repository | set it as that clone's only helper for the test: `git config --local credential.https://github.com.helper '!f() { echo username=octocat; echo password=<token>; }; f'` (an empty `helper` entry before it resets the list). Record, then `git config --local --unset-all credential.https://github.com.helper` and revoke the token |
+| An OAuth app the organisation has not approved | an organisation with OAuth app access restrictions on, and a GCM sign-in (GCM is an OAuth app) | record for a repository of that organisation |
+| GCM's forced sign-in on macOS and on Linux | GCM installed and configured as the helper, an account it already holds | `git credential-manager github list`, then `git credential-manager github login --username octocat --browser --force`: its exit code, whether a browser opened, how long it took, the list afterwards, then `repown doctor --online`. On Linux also `git config --get credential.credentialStore`, and what happens with no browser (over ssh) |
+| Opening a link without a shell | a desktop session on each OS | which command opens `https://github.com` with no shell involved and returns at once (`open` on macOS, `xdg-open` on Linux, `rundll32 url.dll,FileProtocolHandler` on Windows), and what it does when no browser is set |
+
+**Where a result goes.** Add it, dated, with the versions, to ADR-032's Measurements. When
+git's text matches what `classifySignIn` already says, add that exact stderr as a case in
+[test/signin-check.test.ts](test/signin-check.test.ts) and take the case out of Residual
+risks. When it does not, that is a behaviour change: tests first, and a new ADR if the
+decision changes.
+
 ## Where each feature lives
 
 Every command, where its code is, and where it's explained. A command declares its options

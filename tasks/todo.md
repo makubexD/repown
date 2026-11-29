@@ -45,7 +45,7 @@ See [SPEC.md](../SPEC.md).
 
 ## Part D: the unmeasured sign-in cases
 
-- [ ] 11. Write the protocol for each case (SAML SSO end to end, fine-grained token without
+- [x] 11. Write the protocol for each case (SAML SSO end to end, fine-grained token without
       write access, OAuth app not authorised for SSO, GCM `github login` on macOS and Linux).
       Docs: CONTRIBUTING.md (how a measurement is taken and reported).
 - [ ] 12. Run them (the owner, on machines and an organisation that have the case); add the

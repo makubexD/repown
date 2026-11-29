@@ -470,9 +470,10 @@ describe('repown doctor output', () => {
       field('GCM', displayPath('git-credential-manager')),
       field('gh active', 'octo-work'),
       '',
-      'Machine default (what a clone repown hasn\'t pinned commits as)',
+      "Machine default (who a clone repown hasn't pinned commits and pushes as)",
       field('user.name', 'none'),
       field('user.email', 'none: git makes one up from this machine\'s user and host name'),
+      field('pushes as', 'none set: the credential helper picks the account'),
       '',
       'Accounts',
       field('octocat', '(this clone)  git: ' + NOT_YET + ' · gh: not signed in'),
@@ -559,7 +560,7 @@ describe('repown doctor output', () => {
   });
 
   describe('the machine default (ADR-033): what a clone repown hasn\'t pinned commits as', () => {
-    const HEADING = 'Machine default (what a clone repown hasn\'t pinned commits as)';
+    const HEADING = "Machine default (who a clone repown hasn't pinned commits and pushes as)";
 
     test('the name, the email with its file, whose it is, and useConfigOnly with the advice', () => {
       box.writeGlobalConfig('[credential]\n\thelper = manager\n[user]\n\tname = Octo Cat\n\temail = octocat@example.invalid\n');
@@ -588,6 +589,22 @@ describe('repown doctor output', () => {
       const on = repown(['doctor'], box.dir, { ...doctorEnv(bin), EMAIL: '' });
       assert.ok(on.stdout.includes(field('user.email', 'none: useConfigOnly is on, so a clone repown hasn\'t pinned can\'t commit')), on.stdout);
       assert.doesNotMatch(on.stderr, /refuse to commit instead/);
+    });
+
+    test('who an unpinned clone pushes as, a path-scoped username git never sends, and the optional advice', () => {
+      box.writeGlobalConfig('[credential]\n\thelper = manager\n\tusername = octo-work\n[credential "https://github.com/octo-org"]\n\tusername = octo-org-user\n[user]\n\temail = octo-work@example.invalid\n');
+      const run = repown(['doctor'], box.dir, doctorEnv(bin));
+      assert.ok(run.stdout.includes(field('pushes as', 'octo-work   (' + displayPath(process.env['GIT_CONFIG_GLOBAL']!) + ')')), run.stdout);
+      assert.ok(run.stdout.includes(field('', 'https://github.com/octo-org -> octo-org-user: never used (git drops the path unless credential.useHttpPath is on)')), run.stdout);
+      const advice = run.stderr.split('\n').find((line) => line.includes('refuse to commit instead')) ?? '';
+      assert.match(advice, /^ +optional: to make a clone repown hasn't pinned refuse to commit instead: remove user\.email from /);
+      assert.ok(advice.includes(displayPath(process.env['GIT_CONFIG_GLOBAL']!)), advice);
+    });
+
+    test('no username set says the helper picks', () => {
+      box.writeGlobalConfig('[credential]\n\thelper = manager\n[user]\n\temail = octo-work@example.invalid\n');
+      const run = repown(['doctor'], box.dir, doctorEnv(bin));
+      assert.ok(run.stdout.includes(field('pushes as', 'none set: the credential helper picks the account')), run.stdout);
     });
 
     test('a variable the guard refuses, set in this shell, is a warning by name, never its value', () => {

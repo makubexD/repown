@@ -93,6 +93,31 @@ describe('readMachineDefault', () => {
     }
   });
 
+  test('who an unpinned clone pushes to github.com as: credential.username, and its file', async () => {
+    box.writeGlobalConfig('[credential]\n\tusername = octo-work\n');
+    const found = await read();
+    assert.equal(found.pushUser, 'octo-work');
+    assert.equal(found.pushFile, process.env['GIT_CONFIG_GLOBAL']);
+    box.writeGlobalConfig('[credential]\n\tusername = octo-work\n[credential "https://github.com"]\n\tusername = octocat\n');
+    assert.equal((await read()).pushUser, 'octocat', 'the github.com entry outranks the bare one');
+  });
+
+  test('no username set: the helper picks', async () => {
+    box.writeGlobalConfig('');
+    const found = await read();
+    assert.equal(found.pushUser, null);
+    assert.deepEqual(found.unusedUsernames, []);
+  });
+
+  test('a username scoped to a path is never used while useHttpPath is off (measured)', async () => {
+    box.writeGlobalConfig('[credential]\n\tusername = octo-work\n[credential "https://github.com/octo-org"]\n\tusername = octo-org-user\n');
+    const found = await read();
+    assert.equal(found.pushUser, 'octo-work', 'git drops the path before matching');
+    assert.deepEqual(found.unusedUsernames.map(({ url, user }) => ({ url, user })), [{ url: 'https://github.com/octo-org', user: 'octo-org-user' }]);
+    box.writeGlobalConfig('[credential "https://github.com/octo-org"]\n\tusername = octo-org-user\n[credential "https://github.com"]\n\tuseHttpPath = true\n');
+    assert.deepEqual((await read()).unusedUsernames, [], 'with useHttpPath on it is used');
+  });
+
   test('no email at all is null, never a guess', async () => {
     box.writeGlobalConfig('');
     const found = await read();

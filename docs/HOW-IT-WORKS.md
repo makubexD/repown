@@ -99,7 +99,7 @@ This machine
   GCM            git-credential-manager
   gh active      octo-work
 
-Machine default (what a clone repown hasn't pinned commits as)
+Machine default (who a clone repown hasn't pinned commits and pushes as)
   user.name      Octo Work
   user.email     octo-work@example.invalid   (/home/octocat/.gitconfig)
   belongs to     no recorded account

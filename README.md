@@ -177,8 +177,8 @@ repown                 # in a terminal: starts the guided setup of this clone
    `done … · origin accepts the sign-in` only when it passes
    ([card 13](docs/HOW-IT-WORKS.md#13-guided-setup)).
 
-4. **Push.** The first push from each account signs in once (unless setup's sign-in check
-   already signed you in): GCM opens a browser, and you sign in as *that* clone's account,
+4. **Push.** The first push from each account signs in once (unless you accepted the
+   sign-in that setup's check offered): GCM opens a browser, and you sign in as *that* clone's account,
    not whichever you used last. After that, pushes from
    that clone use it without asking. When setup set `push.autoSetupRemote`, the first
    `git push` of a branch without an upstream also creates it on origin. When it did not
@@ -368,7 +368,7 @@ $ repown use octocat
 OK    identity   Octo Cat <octocat@users.noreply.github.com>  push-as:octocat
 
   No stored credential for "octocat" yet -- the first push signs in
-  once, then never again. Check it any time: repown doctor --online
+  once, then never again. To sign in and check now: repown doctor --online
 
   Next: repown guard on    (check every push before it leaves)
 

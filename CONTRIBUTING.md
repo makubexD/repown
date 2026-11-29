@@ -38,7 +38,7 @@ registry. To try them safely, source [demo/setup.sh](demo/setup.sh) in a **new**
 ```
 bash                      # a throwaway shell: setup.sh changes HOME, PATH and the prompt
 source demo/setup.sh      # run from the repository root
-repown                    # in a terminal, opens guided setup for this clone (ADR-021)
+repown status             # bare repown would open guided setup here (ADR-021)
 repown use octocat
 repown guard on
 git commit -qm first --allow-empty && git push -u origin main    # passes

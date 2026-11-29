@@ -20,7 +20,13 @@ describe('repairFor', () => {
   });
 
   test('a username from the URL is never signed in as: that URL is the blocker to remove', () => {
-    assert.equal(repairFor({ kind: 'rejected' }, { ...CTX, fromUrl: true }), null);
+    assert.equal(repairFor({ kind: 'rejected' }, { ...CTX, account: 'octocat', fromUrl: true }), null);
+  });
+
+  test('the pinned account itself in the URL is no blocker: GCM\'s login is still offered', () => {
+    const url = { ...CTX, fromUrl: true };
+    assert.deepEqual(repairFor({ kind: 'rejected' }, url), { kind: 'login', account: 'octo-work' });
+    assert.deepEqual(repairFor({ kind: 'denied', as: 'octocat' }, url), { kind: 'login', account: 'octo-work' });
   });
 
   test('nothing measured to run: another helper, another host, no account named', () => {

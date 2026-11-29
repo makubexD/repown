@@ -27,10 +27,8 @@ preview names: [ADR-030](decisions/ADR-030-config-reads-follow-include-path.md))
 `repown use --gh` (gh's active account, or a gh sign-in), and Git Credential Manager's store, only through a
 guided sign-in repair you accept ([full list](CONFIGURATION.md#what-repown-writes)).
 
-**Only one account?** repown still pins each clone, so a global identity that changes (an
-IDE, a CI script, a work email set machine-wide) can't reach its commits; the guard checks
-every push; and `repown doctor --online` checks the sign-in. Run `repown doctor` once and
-`repown` in each clone.
+**Only one account?** repown still helps: see the
+[note in the README's Quick start](../README.md#quick-start).
 
 **Azure DevOps, GitLab, SSH?** Commit identity and the guard work on any host. The
 credential pin is measured only for GitHub over https, so elsewhere repown says the

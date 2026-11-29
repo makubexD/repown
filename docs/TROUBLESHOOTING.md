@@ -4,8 +4,9 @@ Find what you see, word for word, then run the fix. Each row links the card in
 [HOW-IT-WORKS.md](HOW-IT-WORKS.md) that explains it. Names in the examples (`octocat`,
 `octo-work`, `octo-org`, `origin`, `main`) stand for yours.
 
-> 🩺 **First, run these three.** Each one reads and explains; only `--online` uses the network,
-> and it sends nothing.
+> 🩺 **First, run these three.** `repown` opens setup in a clone and changes nothing until you
+> confirm; `repown doctor` only reads; `repown doctor --online` asks the remote with a dry-run
+> push that sends nothing.
 >
 > ```
 > repown                    # in the clone: setup, or what is already set up
@@ -27,7 +28,7 @@ The closing line, on stderr after a blank line, and the rows above it
 | You see | Why | Fix |
 | --- | --- | --- |
 | 🟢 `ready: each clone signs in as its own account through Git Credential Manager` | All set | nothing |
-| 🟢 `ready · no accounts stored yet: the first push signs in once` (and `WARN store no accounts stored yet`) | GCM is the helper and holds no sign-in yet | nothing: the first push signs in once, or `repown doctor --online` signs in now |
+| 🟢 `ready · no accounts stored yet: the first push signs in once` (and `WARN store no accounts stored yet`) | GCM is the helper and holds no sign-in yet | nothing: the first push signs in once, or `repown doctor --online` offers the sign-in now (in a terminal) |
 | 🔴 `1 problem: gh answers git's sign-in requests: run repown fix` (`FAIL helper gh is the credential helper for github.com.`) | `gh auth setup-git` made gh the helper; it serves only its active account | `repown fix` (`repown fix --dry-run` shows what it removes; `gh auth setup-git` undoes it) |
 | 🟡 `unchecked: repown can't tell whether <helper> honours the per-clone pin` | Another helper (osxkeychain, libsecret, store…) or none (`nothing`) serves github.com | [install GCM](#the-helper-on-macos-and-linux), then `git credential-manager configure` |
 | `GCM  not found` | Git Credential Manager isn't installed | [install it](https://github.com/git-ecosystem/git-credential-manager/blob/main/docs/install.md), then `repown doctor` |
@@ -49,7 +50,7 @@ a `FAIL`, repown offers the one repair that matches, runs it, then asks again
 | 🔴 `origin rejected octocat's sign-in: the token or password git held was expired, revoked or wrong, …` | The stored token is dead; git has erased it | GCM on github.com: `git credential-manager github login --username octocat --browser --force` (offered). gh as the helper: `repown fix`. Another helper: its own sign-in. None: install GCM |
 | 🔴 `origin: no sign-in is stored for octocat, so a push would ask for one.` | Nothing stored yet, or erased after a rejection | the same as the row above |
 | 🔴 `origin refused the push: git signed in as octo-work, not octocat, and octo-work can't push here.` | git sent the wrong account | `repown use octocat` (offered). When it adds `the stored sign-in for octocat is another account's`: sign in again with the GCM command above. Over SSH: `ssh -T git@github.com` shows the key's account |
-| Under one of the three rows above: `the push URL names octo-work, so git signs in as it; remove it (repown status prints the command)` | The push URL carries a username, which outranks the pin | `repown status`, then run the `remove it:` command it prints ([below](#repown-status)) |
+| Under one of the three rows above: `the push URL names octo-work, so git signs in as it; remove it (repown status prints the command)` | The push URL carries a username other than the pinned account, which outranks the pin | `repown status`, then run the `remove it:` command it prints ([below](#repown-status)) |
 | 🔴 `origin refused the push: octocat can't push here.` | The right account, without write access | ask the owner for write access |
 | 🔴 `origin was not found with octocat's sign-in: that account can't see it (the wrong account, or no access).` | GitHub hides private repositories from accounts without access | `repown status` to check the account, or ask for access |
 | 🔴 `origin refused the push: the SSH key is a deploy key without write access here.` | A deploy key, read-only | give the key write access, or use an account's own key |
@@ -63,6 +64,7 @@ a `FAIL`, repown offers the one repair that matches, runs it, then asks again
 **Exit codes:** 0 when the remote accepts (and the offline checks pass); 1 when it refuses,
 or the offline checks fail; 3 when the sign-in couldn't be checked (no network, a timeout, no
 commit, no remote, an answer it can't classify), unless the offline checks already exit 1.
+Once a repair has run, only the online answer decides the code.
 The closing line adds `· origin accepts the sign-in`, `· and origin refused the sign-in`
 (or is `1 problem: origin refused the sign-in (above)`), or `· sign-in not checked online`.
 After a repair it starts `a repair ran (…)`: run `repown doctor` to see the state now.
@@ -78,15 +80,15 @@ closing line names the first: `the next push will fail: <summary>`
 | 🔴 `FAIL identity This clone sets no identity of its own, so it inherits the machine default (…)` | Not pinned | `repown setup` (or `repown use <account>`) |
 | 🔴 `FAIL identity No account is pinned, so pushes fall back to the machine default (…)` | Identity pinned, push account not | `repown setup` (or `repown use <account>`) |
 | 🔴 `FAIL identity gh is the git credential helper, so only its ACTIVE account can authenticate …` | gh is the helper | `repown fix` |
-| 🔴 `the next push will fail: the push URL signs in as octo-work` | The push URL (or an `insteadOf`/`pushInsteadOf` rule) names a user, and git signs in as it | run the `remove it: git remote set-url …` command printed under it; for a rule, remove the user from it (`git config --get-regexp ^url[.]` lists them) |
-| 🔴 `the next push will fail: the branch pushes with its own sign-in` | The branch pushes to a URL that carries its own credential | `repown setup --repoint` when it says `point it back at origin`; otherwise point the branch at a remote |
-| 🔴 `the next push will fail: 2 commits by another address` | Commits made before pinning, or by an IDE | yours: `repown reauthor`; a teammate's: don't ([card 8](HOW-IT-WORKS.md#8-push-refused-and-the-fix)) |
-| 🔴 `the next push will fail: 1 commit from another remote` | A commit by another address is on another remote but not this one | a fork mirroring upstream: `repown.mirrorBranch` ([CONFIGURATION.md](CONFIGURATION.md#per-clone-keys)) |
-| 🔴 `the next push will fail: the push goes to "octo-org"` (or `origin also pushes to "octo-org"`) | The destination's owner isn't the account | if you belong there: `git config --local --add repown.allowOwner octo-org` |
-| 🔴 `the next push will fail: GH_TOKEN is set` (`GITHUB_TOKEN`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_EMAIL`) | The guard refuses while it's set | unset it in that shell |
-| 🔴 `the next push will fail: author.email is set` (or `committer.email`) | git config overrides the pinned email | `git config --unset author.email` |
-| 🔴 `the next push will fail: main has diverged from origin/main` | Behind and ahead | `git pull --rebase` |
-| 🔴 `the next push will fail: HEAD is detached` | No branch checked out | `git switch <branch>` |
+| 🟡 `the next push will fail: the push URL signs in as octo-work` | The push URL (or an `insteadOf`/`pushInsteadOf` rule) names a user, and git signs in as it | run the `remove it: git remote set-url …` command printed under it; for a rule, remove the user from it (`git config --get-regexp ^url[.]` lists them) |
+| 🟡 `the next push will fail: the branch pushes with its own sign-in` | The branch pushes to a URL that carries its own credential | `repown setup --repoint` when it says `point it back at origin`; otherwise point the branch at a remote |
+| 🟡 `the next push will fail: 2 commits by another address` | Commits made before pinning, or by an IDE | yours: `repown reauthor`; a teammate's: don't ([card 8](HOW-IT-WORKS.md#8-push-refused-and-the-fix)) |
+| 🟡 `the next push will fail: 1 commit from another remote` | A commit by another address is on another remote but not this one | a fork mirroring upstream: `repown.mirrorBranch` ([CONFIGURATION.md](CONFIGURATION.md#per-clone-keys)) |
+| 🟡 `the next push will fail: the push goes to "octo-org"` (or `origin also pushes to "octo-org"`) | The destination's owner isn't the account | if you belong there: `git config --local --add repown.allowOwner octo-org` |
+| 🟡 `the next push will fail: GH_TOKEN is set` (`GITHUB_TOKEN`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_EMAIL`) | The guard refuses while it's set | unset it in that shell |
+| 🟡 `the next push will fail: author.email is set` (or `committer.email`) | git config overrides the pinned email | `git config --unset author.email` |
+| 🟡 `the next push will fail: main has diverged from origin/main` | Behind and ahead | `git pull --rebase` |
+| 🟡 `the next push will fail: HEAD is detached` | No branch checked out | `git switch <branch>` |
 | 🟡 `upstream  none yet: git push -u origin main` | The branch tracks nothing | `git push -u origin main` once, or `repown setup --auto-upstream` |
 | 🟡 `WARN guard off -- pushes are not checked. Enable it: repown guard on` | The guard is off | `repown guard on` |
 | 🟡 `WARN helper no credential helper is set, …` or `"<helper>" serves credentials here, …` | The pin selects nothing, or repown can't tell | [the helper on macOS and Linux](#the-helper-on-macos-and-linux) |

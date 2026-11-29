@@ -237,7 +237,10 @@ async function settled({ git, prompter, signIn }: Guided): Promise<number> {
   if (!signIn) return 0;
   prompter.close();
   const first = await firstBlocking(git);
-  if (first) { out.detail(out.marked('warn', process.stderr, 'sign-in not checked online: the next push will fail: ' + printable(first.summary))); return 0; }
+  if (first) {
+    out.detail(out.marked('warn', process.stderr, 'sign-in not checked online: the next push will fail: ' + printable(first.summary)));
+    return 0;
+  }
   const online = await signInAfterSetup(signIn, git);
   if (online) out.detail(signInLine(online));
   return 0;

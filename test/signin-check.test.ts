@@ -136,6 +136,13 @@ describe('describeSignIn', () => {
     }
   });
 
+  test('the pinned account itself in the push URL changes nothing: sign in again as it', () => {
+    const url = { ...gcm, fromUrl: true };
+    assert.deepEqual(describeSignIn({ kind: 'rejected' }, url).fix, ['sign in again:  git credential-manager github login --username octo-work --browser --force']);
+    const said = describeSignIn({ kind: 'denied', as: 'octocat' }, url);
+    assert.deepEqual(said.fix, ['the stored sign-in for octo-work is another account\'s', 'sign in again:  git credential-manager github login --username octo-work --browser --force']);
+  });
+
   test('denied as a username the push URL names: the fix is the URL, never repown use', () => {
     const said = describeSignIn({ kind: 'denied', as: 'octocat' }, { ...gcm, account: 'octocat', fromUrl: true });
     assert.deepEqual(said.fix, ['the push URL names octocat, so git signs in as it; remove it (repown status prints the command)']);

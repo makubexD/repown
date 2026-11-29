@@ -18,7 +18,7 @@ commands. How a release is cut: [docs/RELEASING.md](docs/RELEASING.md).
 - Done on an already set-up clone offered the online sign-in check even when something
   would stop the next push. It now says `sign-in not checked online: the next push will
   fail: …` instead, as after a run.
-- Where the push URL names the user, a rejected or missing sign-in suggested a Git
+- Where the push URL names a user other than the pinned account, a rejected or missing sign-in suggested a Git
   Credential Manager sign-in as that user. It now says the URL names that user, and to
   remove it.
 

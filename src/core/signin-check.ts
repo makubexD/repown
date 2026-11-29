@@ -101,11 +101,20 @@ function ssoFix(link: string | null): string[] {
 function signInFix(ctx: SignInContext): string[] {
   if (isGh(ctx.helper)) return ['gh signs in as its active account; undo it:  repown fix'];
   // A username in the URL outranks the pin, so the URL is the fix (ADR-032), not a login as it.
-  if (ctx.fromUrl) return [fromUrlFix(ctx.account)];
+  if (urlNamesOther(ctx)) return [fromUrlFix(ctx.account)];
   if (!ctx.helper) return ['no credential helper serves this URL; install Git Credential Manager, then: repown doctor --online'];
   if (!isGcm(ctx.helper)) return ['sign in again through the credential helper (' + ctx.helper + '); a push in a terminal asks'];
   const command = ctx.github && ctx.account ? gcmLogin(ctx.account) : null;
   return [command ? 'sign in again:  ' + command : 'sign in again through Git Credential Manager; a push in a terminal asks'];
+}
+
+/**
+ * The push URL names a user other than the pinned account, so removing it is the fix. The
+ * pinned account itself in the URL changes nothing: git sends the same name either way.
+ */
+export function urlNamesOther(ctx: SignInContext): boolean {
+  if (!ctx.fromUrl) return false;
+  return !ctx.account || !ctx.pinned || ctx.account.toLowerCase() !== ctx.pinned.toLowerCase();
 }
 
 function fromUrlFix(user: string | null): string {

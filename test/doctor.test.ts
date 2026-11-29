@@ -470,6 +470,11 @@ describe('repown doctor output', () => {
       field('GCM', displayPath('git-credential-manager')),
       field('gh active', 'octo-work'),
       '',
+      'Machine default (what a clone repown hasn\'t pinned commits as)',
+      field('user.name', 'none'),
+      field('user.email', 'none: a clone repown hasn\'t pinned has no address to commit with'),
+      field('useConfigOnly', 'off: a clone without its own email commits as the address above'),
+      '',
       'Accounts',
       field('octocat', '(this clone)  git: ' + NOT_YET + ' · gh: not signed in'),
       field('octo-work', 'not recorded by repown · git: stored · gh: active'),
@@ -552,6 +557,45 @@ describe('repown doctor output', () => {
     assert.ok(run.stderr.includes('WARN  store      no accounts stored yet -- the first push will sign in once.'), run.stderr);
     assert.ok(run.stdout.includes('  ' + GITHUB_SSO), run.stdout);
     assert.equal(closing(run.stderr), 'ready · no accounts stored yet: the first push signs in once');
+  });
+
+  describe('the machine default (ADR-033): what a clone repown hasn\'t pinned commits as', () => {
+    const HEADING = 'Machine default (what a clone repown hasn\'t pinned commits as)';
+
+    test('the name, the email with its file, whose it is, and useConfigOnly with the advice', () => {
+      box.writeGlobalConfig('[credential]\n\thelper = manager\n[user]\n\tname = Octo Cat\n\temail = octocat@example.invalid\n');
+      const run = repown(['doctor'], box.dir, doctorEnv(bin));
+      assert.equal(run.status, 0, run.stderr);
+      assert.ok(run.stdout.includes('\n' + HEADING + '\n' + field('user.name', 'Octo Cat') + '\n'), run.stdout);
+      assert.match(run.stdout, /user\.email {5}octocat@example\.invalid {3}\(.+\)/);
+      assert.ok(run.stdout.includes(field('belongs to', 'octocat')), run.stdout);
+      assert.ok(run.stdout.includes(field('useConfigOnly', 'off: a clone without its own email commits as the address above')), run.stdout);
+      assert.match(run.stderr, /to make an unpinned clone refuse to commit: git config --global user\.useConfigOnly true/);
+      assert.equal(closing(run.stderr), READY);
+    });
+
+    test('an address no account records, useConfigOnly on, and includeIf rules', () => {
+      box.writeGlobalConfig('[credential]\n\thelper = manager\n[user]\n\temail = octo-work@example.invalid\n\tuseConfigOnly = true\n[includeIf "gitdir:~/work/"]\n\tpath = ~/.gitconfig-work\n');
+      const run = repown(['doctor'], box.dir, doctorEnv(bin));
+      assert.ok(run.stdout.includes(field('belongs to', 'no recorded account')), run.stdout);
+      assert.ok(run.stdout.includes(field('useConfigOnly', 'on: a clone without its own email can\'t commit')), run.stdout);
+      assert.ok(run.stdout.includes(field('includeIf', 'gitdir:~/work/ -> ~/.gitconfig-work')), run.stdout);
+      assert.doesNotMatch(run.stderr, /useConfigOnly true/);
+    });
+
+    test('no default email says what that means', () => {
+      const run = repown(['doctor'], box.dir, doctorEnv(bin));
+      assert.ok(run.stdout.includes(field('user.email', 'none: a clone repown hasn\'t pinned has no address to commit with')), run.stdout);
+      assert.doesNotMatch(run.stdout, /belongs to/);
+    });
+
+    test('a variable the guard refuses, set in this shell, is a warning by name, never its value', () => {
+      const run = repown(['doctor'], box.dir, { ...doctorEnv(bin), GIT_AUTHOR_EMAIL: 'octo-work@example.invalid' });
+      assert.equal(run.status, 0, run.stderr);
+      assert.match(run.stderr, /WARN {2}shell {6}GIT_AUTHOR_EMAIL is set: the guard refuses every push while it is/);
+      assert.doesNotMatch(run.stdout + run.stderr, /octo-work@example\.invalid/);
+      assert.equal(closing(run.stderr), READY + ' · 1 warning');
+    });
   });
 
   test('gh as the helper exits 1 and the verdict names repown fix', () => {

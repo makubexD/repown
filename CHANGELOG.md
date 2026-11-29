@@ -7,6 +7,8 @@ commands. How a release is cut: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-11-29
+
 ### Added
 - `repown doctor`'s Machine default also says who a clone repown hasn't pinned pushes as:
   the username git sends to github.com (`credential.username`) and the file it is set in,
@@ -440,7 +442,8 @@ and cmd. `status`, `doctor` and the pre-push guard are faster on Windows.
   contract for scripts.
 - Runs on Node 20+ on Windows, macOS and Linux, with zero runtime dependencies.
 
-[Unreleased]: https://github.com/makubexD/repown/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/makubexD/repown/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/makubexD/repown/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/makubexD/repown/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/makubexD/repown/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/makubexD/repown/compare/v0.6.0...v0.7.0

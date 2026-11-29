@@ -140,10 +140,17 @@ organisation where one happens, this is how to measure it.
 
 **The command repown runs**, in the clone, with prompts off. It sends nothing:
 
-    GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never git push --dry-run --no-verify --no-recurse-submodules --porcelain origin HEAD:refs/heads/repown-sign-in-check
+    env -u GIT_ASKPASS -u SSH_ASKPASS GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never GIT_SSH_COMMAND='ssh -o BatchMode=yes' \
+      git -c core.askPass= -c credential.interactive=false push --dry-run --no-verify --no-recurse-submodules --porcelain origin HEAD:refs/heads/repown-sign-in-check
 
     # PowerShell
-    $env:GIT_TERMINAL_PROMPT='0'; $env:GCM_INTERACTIVE='never'; git push --dry-run --no-verify --no-recurse-submodules --porcelain origin HEAD:refs/heads/repown-sign-in-check
+    Remove-Item Env:GIT_ASKPASS, Env:SSH_ASKPASS -ErrorAction SilentlyContinue
+    $env:GIT_TERMINAL_PROMPT='0'; $env:GCM_INTERACTIVE='never'; $env:GIT_SSH_COMMAND='ssh -o BatchMode=yes'
+    git -c core.askPass= -c credential.interactive=false push --dry-run --no-verify --no-recurse-submodules --porcelain origin HEAD:refs/heads/repown-sign-in-check
+
+Leave `GIT_SSH_COMMAND` as it is when you already set one, or `core.sshCommand`: repown does
+too. An editor's terminal often sets `GIT_ASKPASS` (VS Code does); with it set, git prompts
+instead of failing, and the text is not what repown reads.
 
 **What to record for every case:**
 
@@ -159,7 +166,7 @@ organisation where one happens, this is how to measure it.
 | Case | Needs | Steps beyond the three above |
 | --- | --- | --- |
 | SAML SSO, end to end | an organisation that enforces SAML SSO, a clone of one of its repositories pinned to your account, and a stored sign-in that is not authorised for it (a fresh GCM sign-in, or revoke its SSO authorisation under GitHub's Settings, Applications) | run the command twice, and check the helper still holds the sign-in after the refusal (`git credential-manager github list`): git's source erases on a 401 only. In `repown doctor --online`, note the link printed, approve it in the browser, press Enter, and record the second answer. Repeat and press `q` instead |
-| A fine-grained token without write access | a fine-grained personal access token with read-only Contents on one repository | set it as that clone's only helper for the test: `git config --local credential.https://github.com.helper '!f() { echo username=octocat; echo password=<token>; }; f'` (an empty `helper` entry before it resets the list). Record, then `git config --local --unset-all credential.https://github.com.helper` and revoke the token |
+| A fine-grained token without write access | a fine-grained personal access token with read-only Contents on one repository | set it as that clone's only helper for the test, an empty entry first so the machine's own helper is not asked: `git config --local --add credential.https://github.com.helper ""`, then `git config --local --add credential.https://github.com.helper '!f() { echo username=octocat; echo password=<token>; }; f'`. Record, then `git config --local --unset-all credential.https://github.com.helper` and revoke the token |
 | An OAuth app the organisation has not approved | an organisation with OAuth app access restrictions on, and a GCM sign-in (GCM is an OAuth app) | record for a repository of that organisation |
 | GCM's forced sign-in on macOS and on Linux | GCM installed and configured as the helper, an account it already holds | `git credential-manager github list`, then `git credential-manager github login --username octocat --browser --force`: its exit code, whether a browser opened, how long it took, the list afterwards, then `repown doctor --online`. On Linux also `git config --get credential.credentialStore`, and what happens with no browser (over ssh) |
 | Opening a link without a shell | a desktop session on each OS | which command opens `https://github.com` with no shell involved and returns at once (`open` on macOS, `xdg-open` on Linux, `rundll32 url.dll,FileProtocolHandler` on Windows), and what it does when no browser is set |

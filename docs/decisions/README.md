@@ -98,6 +98,10 @@ new ADR leaves unmeasured also goes into [Residual risks](#residual-risks).
   ignores the rule, so a new clone there commits as the default, as before. The row is
   read outside any repository, so a `gitdir:` folder rule can change the answer for a
   clone placed under that folder.
+- **The machine default is read from a fresh folder under the temporary folder**
+  ([ADR-033](ADR-033-the-first-meet-says-where-you-are.md)). When the home folder is itself
+  a git repository and the temporary folder is inside it, that repository's config and
+  remotes take part, so the default and the `new clones` rows can name the wrong address.
 - **Submodules are separate clones.** Unless each one is pinned and guarded,
   `git push --recurse-submodules` (or `push.recurseSubmodules`) publishes its commits unchecked while the
   superproject's guard reads `on`. `repown` warns when a clone has submodules.

@@ -295,7 +295,7 @@ export class Git {
   async emailWithRemote(url: string): Promise<Result<string | null>> {
     const result = await this.spawnGit(['-c', 'remote.repown-probe.url=' + url, 'config', '--get', 'user.email']);
     if (result.code === 0) return ok(result.stdout.trim());
-    return result.code === 1 ? ok(null) : err('git exited ' + result.code);
+    return result.code === 1 && !result.timedOut ? ok(null) : err(networkReason(result));
   }
 
   // ---- history ------------------------------------------------------------

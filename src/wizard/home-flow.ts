@@ -13,6 +13,7 @@ import {
   clonesNone, clonesOthers, clonesOwned, clonesReady, clonesSome, couldNotRead, defaultLine, moreClones, newClonesNote, notSetUpOwned, recordedLine, setupHint, shellLine, unreadableLine,
 } from './home-text.ts';
 import { ownerOfEmail, withoutEmail } from '../core/machine-default.ts';
+import { askedAbout } from '../core/new-clones.ts';
 import { addAccountArgv, printable, type NewAccount } from './setup-flow.ts';
 
 /** Shown choices. `back` returns to the menu; the others run a command or leave. */
@@ -65,12 +66,22 @@ function defaultLines(home: HomeState): string[] {
  * default too. Only a pointer: doctor asks git, this screen starts no process for it.
  */
 function otherOwners(home: HomeState): string[] {
-  if (!home.registry.ok || !home.machine.email) return [];
-  const mine = ownerOfEmail(home.machine.email, home.registry.value);
-  if (!mine) return [];
-  const owners = home.clones.filter((clone) => !clone.setUp).map((clone) => ownerAccount(clone, home.registry));
-  const named = (login: string): boolean => home.machine.includeIfs.some((rule) => rule.condition.startsWith('hasconfig:') && rule.condition.includes(login));
-  return [...new Set(owners)].filter((login): login is string => login !== null && login !== mine && !named(login)).sort();
+  const { registry, machine } = home;
+  if (!registry.ok || !machine.email || !ownerOfEmail(machine.email, registry.value)) return [];
+  const owners = home.clones.filter((clone) => !clone.setUp).map((clone) => ownerAccount(clone, registry));
+  return [...new Set(owners)].filter((login): login is string => login !== null && pointedAt(login, registry.value, machine)).sort();
+}
+
+/**
+ * An account doctor would ask git about (so "doctor checks" is true), whose address is not
+ * the default, and whose login no `hasconfig` rule holds as an owner (`/login/` or `:login/`).
+ */
+function pointedAt(login: string, registry: Registry, machine: HomeState['machine']): boolean {
+  const account = registry.accounts[login];
+  if (!account || !askedAbout(login, account)) return false;
+  if (account.email.toLowerCase() === machine.email?.toLowerCase()) return false;
+  const owner = ['/' + login + '/', ':' + login + '/'];
+  return !machine.includeIfs.some((rule) => rule.condition.startsWith('hasconfig:') && owner.some((part) => rule.condition.includes(part)));
 }
 
 export function homeNote(home: HomeState): string | null {

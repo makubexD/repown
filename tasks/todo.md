@@ -57,7 +57,7 @@ See [SPEC.md](../SPEC.md).
 
 ## Close-out
 
-- [ ] 14. Review: `/agent-skills:review` on the whole range; fix what it finds.
+- [x] 14. Review: `/agent-skills:review` on the whole range; fix what it finds.
 - [ ] 15. Documentation sweep: reconcile README, HOW-IT-WORKS, CONFIGURATION, FAQ,
       CONTRIBUTING, SECURITY, TROUBLESHOOTING, the ADR index, CHANGELOG and CLAUDE.md with
       the final code, sample output included.

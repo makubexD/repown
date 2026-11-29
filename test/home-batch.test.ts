@@ -99,6 +99,22 @@ describe('the Default row points at doctor (ADR-036)', () => {
     assert.match(under({ ...MIXED, machine: { ...WORK_DEFAULT, includeIfs: [rule] } }) ?? '', /^Clones/);
     const folder = { ...rule, condition: 'gitdir:~/OctoCat/' };
     assert.equal(under({ ...MIXED, machine: { ...WORK_DEFAULT, includeIfs: [folder] } }), NOTE, 'a folder rule says nothing about a clone made elsewhere');
+    const longer = { ...rule, condition: 'hasconfig:remote.*.url:https://github.com/OctoCat-org/**' };
+    assert.equal(under({ ...MIXED, machine: { ...WORK_DEFAULT, includeIfs: [longer] } }), NOTE, 'a rule for a longer login is not this one\'s');
+    const scp = { ...rule, condition: 'hasconfig:remote.*.url:git@github.com:OctoCat/**' };
+    assert.match(under({ ...MIXED, machine: { ...WORK_DEFAULT, includeIfs: [scp] } }) ?? '', /^Clones/);
+  });
+
+  test('only for an account doctor asks git about: not another host\'s, nor a login a pattern can\'t hold', () => {
+    const accounts = { 'octo-work': ACCOUNTS['octo-work'], lab: { name: 'Octo Lab', email: 'lab@example.invalid', host: 'generic' }, 'octo.cat': { name: 'Octo Cat', email: 'octocat@example.invalid' } };
+    const state = home([clone('lab', false, 'lab', 'generic'), clone('dotted', false, 'octo.cat')], ok({ accounts, unreadable: [] }));
+    assert.match(under({ ...state, machine: WORK_DEFAULT }) ?? '', /^Clones/);
+  });
+
+  test('not for a second account recorded with the default address itself', () => {
+    const accounts = { 'octo-work': ACCOUNTS['octo-work'], twin: { name: 'Octo Twin', email: 'octo-work@example.invalid' } };
+    const state = home([clone('twin', false, 'twin')], ok({ accounts, unreadable: [] }));
+    assert.match(under({ ...state, machine: WORK_DEFAULT }) ?? '', /^Clones/);
   });
 });
 

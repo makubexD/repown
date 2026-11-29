@@ -87,15 +87,26 @@ hand (the test suite runs the printed rule there in CI); hosts other than github
   kind of empty folder the machine default is read from. The Machine default section gets
   a `new clones` row per account:
 
-      new clones     of octocat's repositories commit as octo-work@example.invalid, not octocat@example.invalid
+      new clones     of octocat's repositories commit as octo-work@example.invalid, not as octocat@example.invalid
 
-  or `commit as octocat@example.invalid` when every form already does. When only some forms
-  are wrong the row names them (`when cloned over ssh`).
+  or `commit as octocat@example.invalid` when every form already does. When the forms
+  answer differently, each address is said with the forms that get it (`commit as
+  octo-work@example.invalid when cloned over ssh, not as …`): the row never states one
+  address for a form that gets another.
 - **Where a form is wrong, doctor prints the rule**, optional and never run: the file to
   create (`~/.gitconfig-<login>`, with the recorded name and address) and the `includeIf`
-  sections to add **at the end of** the file the default address comes from, one per wrong
-  form. Text to paste, not a command: the pattern holds `*`, and no quoting of it is safe
-  in every shell (`src/core/shell.ts`).
+  sections, one per wrong form. Text to paste, not a command: the pattern holds `*`, and
+  no quoting of it is safe in every shell (`src/core/shell.ts`).
+- **Where the sections go is said only as far as it is known.** The last value read wins.
+  When those clones get the default, the sections go at the end of the file the default
+  comes from. When another rule already sets the address they get (found in review: the
+  default in an included file, a broad `hasconfig` rule after it), that file is the wrong
+  place, so the advice says "after the rule that now sets `<address>`" and names no file.
+- **No file content for a name that can't be pasted.** A recorded name or address with a
+  control or format character (a tab, a newline, a zero-width mark) would be shown escaped,
+  and git refuses a config file it can't parse, for every command (measured: exit 128 from
+  an empty folder). One line says so instead. A name with quotes, `#`, `;`, a backslash or
+  edge spaces is written quoted and reads back whole (measured).
 - **No rule is printed** when the default address is set for every command (`-c`,
   `GIT_CONFIG_*`): nothing in a file outranks it. Nor for an account whose probe failed:
   the row says git could not be asked, never that the account is covered.
@@ -105,7 +116,9 @@ hand (the test suite runs the printed rule there in CI); hosts other than github
   makes every other new clone refuse to commit until it is pinned.
 - **The start screen points at doctor**, without asking git anything more: under `Default`,
   when the default address belongs to one recorded account, another recorded account owns
-  a clone found here that is not set up, and no `hasconfig` rule names that account.
+  a clone found here that is not set up, and no `hasconfig` rule holds that login as an
+  owner (`/login/` or `:login/`). Only for an account doctor asks git about, and never for
+  one recorded with the default address itself.
 
 ## Alternatives considered
 
@@ -125,6 +138,9 @@ hand (the test suite runs the printed rule there in CI); hosts other than github
 - Doctor starts up to three more short git processes per recorded github.com account.
 - The probe runs outside any repository, so a `gitdir:` rule for the folder a clone lands
   in can still change the answer there.
+- "Outside any repository" is a fresh folder under the temporary folder (ADR-033). On a
+  machine whose home folder is itself a git repository with the temporary folder inside
+  it, that repository's remotes count in the answer (found in review, not fixed here).
 - A clone made with a URL the rule does not match as text (another case, a user part, a
   port, an `insteadOf` alias) still commits as the default until it is pinned. The guard
   still refuses to push those commits once the clone is pinned.

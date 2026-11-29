@@ -613,7 +613,7 @@ describe('repown doctor output', () => {
       box.writeGlobalConfig('[credential]\n\thelper = manager\n[user]\n\temail = octo-work@example.invalid\n[includeIf "gitdir:~/work/"]\n\tpath = ~/.gitconfig-work\n');
       const run = repown(['doctor'], box.dir, doctorEnv(bin));
       assert.equal(run.status, 0, run.stderr);
-      const row = field('new clones', "of octocat's repositories commit as octo-work@example.invalid, not octocat@example.invalid");
+      const row = field('new clones', "of octocat's repositories commit as octo-work@example.invalid, not as octocat@example.invalid");
       assert.ok(run.stdout.includes(field('includeIf', 'gitdir:~/work/ -> ~/.gitconfig-work') + '\n' + row + '\n'), run.stdout);
       const advice = run.stderr.split('\n');
       const at = advice.indexOf('       optional: to make them commit as octocat from the first commit (git 2.36 or later):');

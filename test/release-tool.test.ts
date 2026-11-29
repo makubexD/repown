@@ -287,12 +287,12 @@ describe('package.json is publishable', () => {
   // the whole tree locked by a shrinkwrap that ships in the tarball.
   test('the wizard\'s prompt library is the only dependency: optional, exact, and locked', () => {
     assert.equal(pkg.dependencies, undefined);
-    assert.deepEqual(pkg.optionalDependencies, { '@clack/prompts': '1.8.1' });
+    assert.deepEqual(pkg.optionalDependencies, { '@clack/prompts': '1.9.0' });
     assert.equal(pkg.engines?.node, '>=20');
     assert.ok(pkg.files?.includes('npm-shrinkwrap.json'), 'files must ship the shrinkwrap');
     const root = fileURLToPath(new URL('..', import.meta.url));
     const lock = JSON.parse(readFileSync(join(root, 'npm-shrinkwrap.json'), 'utf8')) as { packages: Record<string, { version?: string; optional?: boolean }> };
-    assert.equal(lock.packages['node_modules/@clack/prompts']?.version, '1.8.1');
+    assert.equal(lock.packages['node_modules/@clack/prompts']?.version, '1.9.0');
     assert.equal(lock.packages['node_modules/@clack/prompts']?.optional, true);
     assert.equal(existsSync(join(root, 'package-lock.json')), false, 'one lockfile: the shrinkwrap');
   });

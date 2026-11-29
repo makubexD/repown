@@ -7,7 +7,7 @@ See [SPEC.md](../SPEC.md).
 
 ## Part A: the timing test
 
-- [ ] 1. Reproduce: run `test/exec-timeout.test.ts` 20 times beside a running `npm test` on
+- [x] 1. Reproduce: run `test/exec-timeout.test.ts` 20 times beside a running `npm test` on
       Windows and record the slowest `elapsed`. Raise `LINGER_S` so the bound has room.
       Docs: none (a comment in the test says where the margin comes from).
 

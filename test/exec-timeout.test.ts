@@ -9,7 +9,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { run } from '../src/core/exec.ts';
 
-const LINGER_S = 8;
+// How long what git started lingers. Each bound below is LINGER_S - 2 seconds: run() must
+// answer before the lingering shell would have ended anyway. Measured on Windows beside a
+// running `npm test` (2026-11-29, 20 rounds): 2.2 to 5.1 s after a timeout, 3.4 to 3.9 s for
+// the grace alone. At 8 the bound was 6 s and failed once under load; 20 leaves 18 s.
+const LINGER_S = 20;
 
 test('a timed-out git is reported promptly though what it started holds the pipes; on Windows that is stopped too', async () => {
   const marker = join(tmpdir(), 'repown-linger-' + process.pid + '-' + Date.now());

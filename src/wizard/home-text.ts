@@ -7,6 +7,9 @@ export const WHAT_NEXT = 'What next?';
 export const WHICH_CLONE = 'Which clone?';
 export const SETUP_CLONE = 'Set up a clone found here';
 export const BATCH_SETUP = 'Set up the clones your accounts own';
+/** Runs `repown new-clones on` (ADR-037): it shows what it writes and asks, as it does when typed. */
+export const NEW_CLONES = 'Make new clones commit as their owner';
+export const HINT_NEW_CLONES = 'repown new-clones on';
 export const BATCH_SURE = 'Set them up?';
 export const BATCH_INTRO = 'These clones will be set up as their owner: the pin, the push guard on, and (where git supports it) new branches pushed without -u.';
 export const BATCH_SIGNIN = 'the sign-in was not checked online: repown doctor --online in a clone checks it';

@@ -1426,6 +1426,7 @@ flowchart TD
   MENU -->|"a clone your accounts own is not set up"| BATCH["Set up the clones your accounts own"]
   BATCH --> REVIEW["the review, then: Set them up?"]
   REVIEW -->|"← Back"| MENU
+  MENU -->|"the pointer under Default shows"| NEWC["Make new clones commit as their owner"]
   MENU -->|gh is the helper| FIX["Stop gh serving credentials"]
   MENU --> ADD["Record an account"]
   MENU -->|"an account is recorded, every entry reads"| REM["Remove an account"]
@@ -1433,7 +1434,7 @@ flowchart TD
   WHICH -->|"← Back"| MENU
   MENU --> DOC["Check this machine"]
   REVIEW -->|"Set up N clones"| EACH["setup in each, then a summary"]
-  FIX & ADD & WHICH & DOC & EACH -->|"the command runs, then"| HOME
+  FIX & NEWC & ADD & WHICH & DOC & EACH -->|"the command runs, then"| HOME
   MENU --> SH["Show help, exit 0"]
   MENU --> QUIT["Quit, exit 0"]
   MENU -->|Esc or Ctrl-C| ESC["exit 130, nothing changed"]
@@ -1462,6 +1463,7 @@ setting ([ADR-027](decisions/ADR-027-the-wizard-decorates-only-where-it-draws-co
 ◆  What next?
 │  ● Set up a clone found here (1 yours, 1 other)
 │  ○ Set up the clones your accounts own (1 clone, as their owner)
+│  ○ Make new clones commit as their owner
 │  ○ Stop gh serving credentials
 │  ○ Record an account
 │  ○ Remove an account
@@ -1488,12 +1490,13 @@ indented two spaces:
 What next?
   1) Set up a clone found here  -- 1 yours, 1 other
   2) Set up the clones your accounts own  -- 1 clone, as their owner
-  3) Stop gh serving credentials  -- repown fix
-  4) Record an account  -- repown accounts add
-  5) Remove an account  -- repown accounts remove
-  6) Check this machine  -- repown doctor
-  7) Show help
-  8) Quit
+  3) Make new clones commit as their owner  -- repown new-clones on
+  4) Stop gh serving credentials  -- repown fix
+  5) Record an account  -- repown accounts add
+  6) Remove an account  -- repown accounts remove
+  7) Check this machine  -- repown doctor
+  8) Show help
+  9) Quit
   choice [1]: 
 ```
 
@@ -1606,6 +1609,13 @@ then the start screen again with a fresh summary:
 Ctrl-C is setup's own: while a clone's steps run it stops them (`interrupted: run repown
 in it`) and the batch stops there, with the rest `not run`; at any other moment it ends
 repown, as it would a typed setup, so no clone goes on from a read Ctrl-C cut short.
+
+**Make new clones commit as their owner**
+([ADR-037](decisions/ADR-037-repown-applies-the-new-clones-rule.md)). Only while the pointer
+under `Default` shows. It closes the frame with `$ repown new-clones on` and runs that
+command as if typed: it shows what it will write and the undo, asks (default No), writes,
+and checks ([card 1](#1-set-up-the-machine)). Then the start screen opens again, read
+afresh; once the rule is in place the pointer and this item are gone.
 
 **Set up a clone found here.** Only when at least one clone was found. The list is the
 clones, each as its path relative to this folder: first those not set up that a recorded

@@ -11,6 +11,7 @@ import setupCommand from '../commands/setup.ts';
 import { Git } from '../core/git.ts';
 import doctorCommand from '../commands/doctor.ts';
 import accountsGroup, { asked } from '../commands/accounts.ts';
+import newClonesGroup from '../commands/new-clones.ts';
 import { COMMANDS } from '../program.ts';
 import { parseArgs, type Args } from '../ui/args.ts';
 import { specFor, type Command } from '../ui/command.ts';
@@ -99,6 +100,7 @@ async function dispatchChoice(picked: string, prompter: Prompter, home: HomeStat
   if (picked === MENU.setup) return pickClone(prompter, home);
   if (picked === MENU.batch) return setUpOwned(prompter, home);
   if (picked === MENU.fix) return again(runOwn(prompter, fixCommand, [], commandFor({ kind: 'fix' })));
+  if (picked === MENU.newClones) return again(runOwn(prompter, newClonesGroup.actions['on']!, [], commandFor({ kind: 'newClones' })));
   if (picked === MENU.doctor) return again(runOwn(prompter, doctorCommand, [], commandFor({ kind: 'doctor' })));
   if (picked === MENU.account) return recordAccount(prompter, home, deps);
   if (picked === MENU.remove) return removeAccount(prompter, home);

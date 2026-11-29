@@ -8,7 +8,7 @@ import type { Choice } from './engine.ts';
 import { HOME_DEPTH, type HomeClone, type HomeState } from './home-context.ts';
 import {
   BATCH_EACH, BATCH_INTRO, BATCH_SETUP, BATCH_SIGNIN, batchConflicted, batchHint, batchLeftOut,
-  CD_NOTE, CHECK_MACHINE, HELPER_LINE, HINT_ACCOUNT, HINT_DOCTOR, HINT_FIX,
+  CD_NOTE, CHECK_MACHINE, HELPER_LINE, HINT_ACCOUNT, HINT_DOCTOR, HINT_FIX, HINT_NEW_CLONES, NEW_CLONES,
   HINT_REMOVE, NONE_RECORDED, NOT_SET_UP, QUIT, RECORD_ACCOUNT, REMOVE_ACCOUNT, SET_UP, SETUP_CLONE, SHOW_HELP, STOP_GH,
   clonesNone, clonesOthers, clonesOwned, clonesReady, clonesSome, couldNotRead, defaultLine, moreClones, newClonesNote, notSetUpOwned, recordedLine, setupHint, shellLine, unreadableLine,
 } from './home-text.ts';
@@ -18,7 +18,7 @@ import { addAccountArgv, printable, type NewAccount } from './setup-flow.ts';
 
 /** Shown choices. `back` returns to the menu; the others run a command or leave. */
 export const MENU = {
-  setup: 'setup', batch: 'batch', fix: 'fix', account: 'account', remove: 'remove', doctor: 'doctor', help: 'help', quit: 'quit',
+  setup: 'setup', batch: 'batch', newClones: 'new-clones', fix: 'fix', account: 'account', remove: 'remove', doctor: 'doctor', help: 'help', quit: 'quit',
 } as const;
 
 export const BACK = 'back';
@@ -28,6 +28,7 @@ const LIST_CAP = 20;
 export type HomeAction =
   | { readonly kind: 'setup'; readonly path: string }
   | { readonly kind: 'fix' }
+  | { readonly kind: 'newClones' }
   | ({ readonly kind: 'account' } & NewAccount)
   | { readonly kind: 'remove'; readonly login: string }
   | { readonly kind: 'doctor' };
@@ -89,7 +90,7 @@ export function homeNote(home: HomeState): string | null {
 }
 
 export function menuItems(home: HomeState): Choice[] {
-  return [...setupItem(home), ...batchItem(home), ...fixItem(home), RECORD, ...removeItem(home), ...AFTER_REMOVE];
+  return [...setupItem(home), ...batchItem(home), ...newClonesItem(home), ...fixItem(home), RECORD, ...removeItem(home), ...AFTER_REMOVE];
 }
 
 /** A clone not set up that a recorded account owns, with that account as it is recorded. */
@@ -225,6 +226,7 @@ export function listedClones(home: HomeState): CloneList {
 export function commandFor(action: HomeAction): readonly string[] {
   if (action.kind === 'setup') return ['setup', '--cwd=' + action.path];
   if (action.kind === 'fix') return ['fix'];
+  if (action.kind === 'newClones') return ['new-clones', 'on'];
   if (action.kind === 'account') return addAccountArgv(action);
   if (action.kind === 'remove') return ['accounts', 'remove', '--', action.login];
   return ['doctor'];
@@ -290,6 +292,11 @@ function setupItem(home: HomeState): Choice[] {
 function removeItem(home: HomeState): Choice[] {
   if (!home.registry.ok || home.registry.value.unreadable.length > 0) return [];
   return accountChoices(home).length > 0 ? [{ value: MENU.remove, label: REMOVE_ACCOUNT, hint: HINT_REMOVE }] : [];
+}
+
+/** While the pointer under Default shows (ADR-036): the command asks git, and fixes what it finds (ADR-037). */
+function newClonesItem(home: HomeState): Choice[] {
+  return otherOwners(home).length > 0 ? [{ value: MENU.newClones, label: NEW_CLONES, hint: HINT_NEW_CLONES }] : [];
 }
 
 function fixItem(home: HomeState): Choice[] {

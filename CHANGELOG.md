@@ -7,6 +7,22 @@ commands. How a release is cut: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+- `repown new-clones on [<account>]` makes a clone you have just made commit and sign in as
+  its owner's account from the first commit, before repown is run in it. It shows what it
+  will add to your global git config and the undo, asks, writes it through git, and checks
+  that it worked. `repown new-clones off <account>` removes it, and bare `repown new-clones`
+  shows who new clones commit as. The start screen offers it as **Make new clones commit as
+  their owner**.
+
+### Changed
+- `repown doctor` no longer prints git config to paste. New clones is its own section: one
+  row per account, a sentence saying what goes wrong, and the one command that fixes it.
+  The closing line names it too (`· new octocat clones don't commit as octocat: repown
+  new-clones on`), without changing the exit code. The `useConfigOnly` advice is shown only
+  when nothing else applies.
+- The top help's command column fits the longest command name.
+
 ## [0.10.0] - 2026-11-29
 
 ### Added

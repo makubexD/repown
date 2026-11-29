@@ -69,8 +69,8 @@ git 2.50.1.windows.1, 2026-11-29, under a temporary home folder with no system c
   username is written with it and not asked about, since "no username set" is a normal
   state the credential helper resolves.
 - **One piece of advice.** The `useConfigOnly` advice is printed only when no row is wrong.
-- **The closing line names it.** `· new <login> clones start as another account: repown
-  new-clones on`, after the verdict. Still a report: the exit code and the warning tally do
+- **The closing line names it.** `· new <login> clones don't commit as <login>: repown
+  new-clones on`, after the verdict (without the command where repown can't change it). Still a report: the exit code and the warning tally do
   not change (ADR-011).
 - **The start screen offers it**, as a menu item that runs the command's own `run()`, then
   opens again (ADR-028). The screen itself still asks git nothing more.

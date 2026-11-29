@@ -32,13 +32,13 @@ See [SPEC.md](../SPEC.md).
       or why not (N1, N2); the `useConfigOnly` line only when no row is wrong; the closing
       line's note (N12).
       Docs: HOW-IT-WORKS card 1 (sample and table), TROUBLESHOOTING, FAQ, README.
-- [ ] 6. The start screen's menu item, running the command's own `run()`, then the screen
+- [x] 6. The start screen's menu item, running the command's own `run()`, then the screen
       again (N13), played in `test/wizard-screens.test.ts`.
       Docs: HOW-IT-WORKS start screen card and diagram.
 
 ## Close-out
 
-- [ ] 7. ADR-037 finished; ADR-036 and ADR-033 marked as changed by it; the index;
+- [x] 7. ADR-037 finished; ADR-036 and ADR-033 marked as changed by it; the index;
       Residual risks; CHANGELOG; CLAUDE.md.
 - [ ] 8. Review: an independent pass on the whole range; fix what it finds.
 - [ ] 9. Documentation sweep: reconcile README, HOW-IT-WORKS, CONFIGURATION, FAQ,

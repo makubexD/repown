@@ -23,10 +23,13 @@ only reports follows one rule: refuse what can't be undone once pushed, report t
 | a push to an owner that isn't the pinned account or a `repown.allowOwner`, when the URL names an owner and the clone records an account or a `repown.allowOwner` | gh's active account when it differs: `repown status` prints a NOTE, not a warning, and leaves it out of the tally ([ADR-023](docs/decisions/ADR-023-status-and-doctor-say-what-matters-first.md)). A gh that could not be queried stays a warning. `repown doctor` shows the active account in its report |
 | a clone with no commit email of its own, or commits or tags it can't read | a guard that is off, or a hook another tool owns |
 | `GH_TOKEN`, `GITHUB_TOKEN` or `GIT_*_EMAIL` set in the environment | submodules, which need their own pin and guard; an origin whose owner this clone doesn't push to |
+| | a push URL that carries its own sign-in, or names a user other than the pinned account: `repown status` and setup say the next push will fail, and which setting holds it (for a user name, with the `git remote set-url` command that removes it where one is safe to print); the guard doesn't refuse it |
 
 **What repown runs for you, and what it never sees.** `repown doctor --online`, and
-setup's last step when you answer Yes, run one `git push --dry-run` that sends nothing.
-After a refusal, in a terminal, repown asks before each repair: Git Credential Manager's
+setup's last step when you answer Yes, run one `git push --dry-run` per check that sends
+nothing, with `--no-verify` and `--no-recurse-submodules`, so no hook runs (not even a
+submodule's). After a refusal, in a terminal, repown asks before each repair, and checks
+again after each one you accept: Git Credential Manager's
 github.com sign-in (the terminal is handed to GCM, which opens your browser), `repown fix`
 (which shows what it removes and asks again), or `repown use`. repown never reads, prints or
 stores a credential. A username in a URL that may be a token is never printed or passed on,

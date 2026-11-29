@@ -1484,18 +1484,20 @@ line between them:
 
 **Set up the clones your accounts own** ([ADR-034](decisions/ADR-034-the-start-screen-sets-up-owned-clones-in-one-pass.md)).
 Only while a clone not set up has a push URL owned by a recorded account on that host (the
-`owned by your accounts` count). It shows what will happen, then asks, with **← Back**
-first so Enter twice runs nothing:
+`owned by your accounts` count). A clone already pinned to another account, or holding
+another email of its own, is left out and counted: its own setup shows what it would
+replace. It shows what will happen, then asks, with **← Back** first so Enter twice runs
+nothing:
 
 ```
-│  These clones will be set up as their owner: the pin, the push guard on, and new
-│  branches pushed without -u.
+│  These clones will be set up as their owner: the pin, the push guard on, and (where
+│  git supports it) new branches pushed without -u.
 │    octocat (2)
 │      code/alpha
 │      code/beta
 │  Each runs: repown setup <account> --guard --auto-upstream --no-input
-│  Not included: 1 owned by someone else, on another host, or with no remote. Set each
-│  up on its own.
+│  Not included: 1 owned by someone else, on another host, or by no account repown can
+│  read. Set each up on its own.
 │
 ◆  Set them up?
 │  ● ← Back
@@ -1509,15 +1511,20 @@ those stay each clone's own setup ([card 13](#13-guided-setup)). The summary com
 then the start screen again with a fresh summary:
 
 ```
-       ✔ set up 2 clones: 2 ready
+       ✔ set up 2 of 2 clones
+         the sign-in was not checked online: repown doctor --online in a clone checks it
 ```
 ```
-       ▲ set up 3 clones: 1 ready, 1 with something in the way of the next push, 1 failed
+       ▲ set up 2 of 4 clones; 1 with something in the way of the next push, 1 failed, 1 not run
          code/beta: the next push will fail: 2 commits by another address (run repown in it)
-         code/gamma: setup exited 1 (above)
+         code/gamma: setup exited 1 (above): run repown in it
+         the sign-in was not checked online: repown doctor --online in a clone checks it
 ```
 
-Ctrl-C stops after the clone that is running; the summary covers what ran.
+"Set up" counts each clone setup finished in, including one with something in the way.
+Ctrl-C is setup's own: while a clone's steps run it stops them (`interrupted: run repown
+in it`) and the batch stops there, with the rest `not run`; at any other moment it ends
+repown, as it would a typed setup, so no clone goes on from a read Ctrl-C cut short.
 
 **Set up a clone found here.** Only when at least one clone was found. The list is the
 clones, not set up first, each as its path relative to this folder, with `not set up`

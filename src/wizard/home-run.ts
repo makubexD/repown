@@ -20,11 +20,11 @@ import { renderTopHelp } from '../ui/help.ts';
 import { CANCEL, runFlow, type Pass, type Prompter } from './engine.ts';
 import { identityOf, readHome, readSignedIn, type HomeState, type Identity } from './home-context.ts';
 import {
-  BACK as HOME_BACK, MENU, accountChoices, accountOfChoice, batchArgv, batchReview, batchSummary, commandFor, homeNote,
-  listedClones, menuItems, ownedPending, summaryLines, type BatchResult, type OwnedClone,
+  BACK as HOME_BACK, INTERRUPTED, MENU, accountChoices, accountOfChoice, batchArgv, batchReview, batchSummary, commandFor, homeNote,
+  listedClones, menuItems, ownedPending, shownPath, summaryLines, type BatchResult, type OwnedClone,
 } from './home-flow.ts';
 import {
-  BACK_LABEL, BATCH_EACH, BATCH_SURE, BUSY, CANCELLED, QUIT, WHAT_NEXT, WHICH_ACCOUNT, WHICH_CLONE, batchRun, homeTitle,
+  BACK_LABEL, BATCH_SURE, BUSY, CANCELLED, QUIT, WHAT_NEXT, WHICH_ACCOUNT, WHICH_CLONE, batchRun, batchStarted, homeTitle,
   recordBlocked, removeLabel, removeNote, removeQuestion,
 } from './home-text.ts';
 import { writeProblem } from '../core/registry.ts';
@@ -131,42 +131,45 @@ async function setUpOwned(prompter: Prompter, home: HomeState): Promise<number |
   const sure = await prompter.choose(BATCH_SURE, [{ value: HOME_BACK, label: BACK_LABEL }, { value: MENU.batch, label: batchRun(owned.length) }]);
   if (sure === CANCEL) return finish(prompter, CANCELLED, CANCELLED_CODE);
   if (sure === HOME_BACK) return null;
-  const line = COMMAND_MARK + BATCH_EACH.replace(/^Each runs: /, '') + ', in each of ' + owned.length;
-  if (prompter.outro) prompter.outro(line); else out.detail(line);
+  if (prompter.outro) prompter.outro(batchStarted(owned.length)); else out.detail(batchStarted(owned.length));
   prompter.suspend?.();
-  return again(runEach(owned, home.cwd));
+  await runEach(owned, home.cwd);
+  return AGAIN;
 }
 
-/** One clone after another; Ctrl-C stops after the one running, and the summary covers what ran. */
-async function runEach(owned: readonly OwnedClone[], cwd: string): Promise<number> {
-  let stopped = false;
-  const stop = (): void => { stopped = true; };
-  process.on('SIGINT', stop);
+/**
+ * One clone after another, each setup's own run(). Ctrl-C is setup's: while its steps run it
+ * stops them (exit 130) and the batch stops there; at any other moment it ends repown, as a
+ * typed setup does, so no clone carries on from a read Ctrl-C cut short.
+ */
+async function runEach(owned: readonly OwnedClone[], cwd: string): Promise<void> {
   const results: BatchResult[] = [];
-  try {
-    for (const entry of owned) {
-      if (stopped) break;
-      results.push(await setUpOne(entry, cwd));
-    }
-  } finally {
-    process.off('SIGINT', stop);
+  for (const entry of owned) {
+    const result = await setUpOne(entry, cwd);
+    results.push(result);
+    if (result.code === INTERRUPTED) break;
   }
-  printSummary(results, cwd);
-  return results.some((result) => result.code !== 0) ? 1 : 0;
+  printSummary(results, cwd, owned.length);
 }
 
 async function setUpOne(entry: OwnedClone, cwd: string): Promise<BatchResult> {
   process.stderr.write('\n');
-  out.detail(out.accent(process.stderr, '── ' + printable(relative(cwd, entry.path) || '.')));
-  const parsed = parseArgs(batchArgv(entry).slice(1), specFor(setupCommand));
-  const code = parsed.ok ? await setupCommand.run(parsed.value) : 2;
-  const blocker = code === 0 ? (await firstBlocking(new Git(entry.path)))?.summary ?? null : null;
-  return { path: entry.path, code, blocker };
+  out.detail(out.accent(process.stderr, '── ' + shownPath(cwd, entry.path)));
+  try {
+    const parsed = parseArgs(batchArgv(entry).slice(1), specFor(setupCommand));
+    const code = parsed.ok ? await setupCommand.run(parsed.value) : 2;
+    const blocker = code === 0 ? (await firstBlocking(new Git(entry.path)))?.summary ?? null : null;
+    return { path: entry.path, code, blocker };
+  } catch (error) {
+    // One clone's failure is that clone's: say it, and go on with the next.
+    out.fail('setup', printable(new Error('setup failed in ' + entry.path, { cause: error }).message + ': ' + String(error)));
+    return { path: entry.path, code: 1, blocker: null };
+  }
 }
 
-function printSummary(results: readonly BatchResult[], cwd: string): void {
-  const [first, ...rest] = batchSummary(results, cwd);
-  const clean = rest.length === 0;
+function printSummary(results: readonly BatchResult[], cwd: string, planned: number): void {
+  const [first, ...rest] = batchSummary(results, cwd, planned);
+  const clean = results.length === planned && results.every((result) => result.code === 0 && !result.blocker);
   process.stderr.write('\n');
   out.detail(out.marked(clean ? 'ok' : 'warn', process.stderr, first!));
   for (const line of rest) out.detail('  ' + line);

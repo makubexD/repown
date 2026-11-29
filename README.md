@@ -260,9 +260,9 @@ then commit and push.
 
 The start screen lists the accounts on this machine, who a clone repown hasn't pinned
 commits as, and the clones it found up to 3 levels down (counting those your accounts own),
-then offers the next command. 🚀 **Set up the clones your accounts own** pins every one of
-those, with the push guard on, after one review
-([card 14](docs/HOW-IT-WORKS.md#14-outside-a-clone)). The summary is in the frame. Picking a command closes the frame with
+then offers the next command. The summary is in the frame. 🚀 **Set up the clones your
+accounts own** pins every one of those, with the push guard on, after one review
+([card 14](docs/HOW-IT-WORKS.md#14-outside-a-clone)). Picking a command closes the frame with
 that command (Record an account first asks the login, host, name and email in it; Remove
 an account asks which, then to confirm). Nothing changes until you pick one. After
 recording or removing an account, checking the machine or stopping gh, it comes back with

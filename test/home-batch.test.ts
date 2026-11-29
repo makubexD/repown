@@ -15,8 +15,8 @@ const NO_DEFAULT = { name: null, email: null, emailFile: null, useConfigOnly: fa
 const CWD = join('work', 'code');
 const ACCOUNTS = { OctoCat: { name: 'Octo Cat', email: 'octocat@example.invalid' }, 'octo-work': { name: 'Octo Work', email: 'octo-work@example.invalid', host: 'github' } };
 
-function clone(name: string, setUp: boolean, owner: string | null, ownerHost: string | null = owner ? 'github' : null): HomeClone {
-  return { path: join(CWD, name), setUp, owner, ownerHost };
+function clone(name: string, setUp: boolean, owner: string | null, ownerHost: string | null = owner ? 'github' : null, set: Partial<Pick<HomeClone, 'localEmail' | 'pinnedTo'>> = {}): HomeClone {
+  return { path: join(CWD, name), setUp, owner, ownerHost, localEmail: set.localEmail ?? null, pinnedTo: set.pinnedTo ?? null };
 }
 
 function home(clones: readonly HomeClone[], registry: HomeState['registry'] = ok({ accounts: ACCOUNTS, unreadable: [] })): HomeState {
@@ -40,6 +40,17 @@ describe('ownedPending', () => {
     ]);
   });
 
+  test('a clone that already carries another identity is left out: setup shows what it would replace (ADR-034)', () => {
+    const state = home([
+      clone('pinned-elsewhere', false, 'octocat', 'github', { pinnedTo: 'octo-work' }),
+      clone('by-hand', false, 'octocat', 'github', { localEmail: 'someone@example.invalid' }),
+      clone('same-email', false, 'octocat', 'github', { localEmail: 'OCTOCAT@example.invalid' }),
+      clone('half-pinned', false, 'octocat', 'github', { pinnedTo: 'octocat' }),
+    ]);
+    assert.deepEqual(ownedPending(state).map((entry) => entry.path), [join(CWD, 'half-pinned'), join(CWD, 'same-email')]);
+    assert.ok(batchReview(state).includes('Not included: 2 with another identity already set in the clone. Set each up on its own: setup shows what it replaces.'), batchReview(state).join('\n'));
+  });
+
   test('none when the registry could not be read', () => {
     assert.deepEqual(ownedPending(home(MIXED.clones, err('could not read'))), []);
   });
@@ -59,13 +70,13 @@ describe('the menu item', () => {
 describe('batchReview', () => {
   test('what will happen, by account, the command, and what is left out', () => {
     assert.deepEqual(batchReview(MIXED), [
-      'These clones will be set up as their owner: the pin, the push guard on, and new branches pushed without -u.',
+      'These clones will be set up as their owner: the pin, the push guard on, and (where git supports it) new branches pushed without -u.',
       '  octo-work (1)',
       '    alpha',
       '  OctoCat (1)',
       '    zeta',
       'Each runs: repown setup <account> --guard --auto-upstream --no-input',
-      'Not included: 3 owned by someone else, on another host, or with no remote. Set each up on its own.',
+      'Not included: 3 owned by someone else, on another host, or by no account repown can read. Set each up on its own.',
     ]);
   });
 
@@ -88,25 +99,31 @@ describe('batchArgv', () => {
 });
 
 describe('batchSummary', () => {
-  test('the counts, then each clone with something in the way, then each that failed', () => {
+  test('the counts, then each clone with something in the way, each that failed, the one interrupted and what never ran', () => {
     const lines = batchSummary([
       { path: join(CWD, 'alpha'), code: 0, blocker: null },
       { path: join(CWD, 'beta'), code: 0, blocker: '2 commits by another address' },
       { path: join(CWD, 'gamma'), code: 1, blocker: null },
-    ], CWD);
+      { path: join(CWD, 'delta'), code: 130, blocker: null },
+    ], CWD, 6);
     assert.deepEqual(lines, [
-      'set up 3 clones: 1 ready, 1 with something in the way of the next push, 1 failed',
+      'set up 2 of 6 clones; 1 with something in the way of the next push, 1 failed, 1 interrupted, 2 not run',
       'beta: the next push will fail: 2 commits by another address (run repown in it)',
-      'gamma: setup exited 1 (above)',
+      'gamma: setup exited 1 (above): run repown in it',
+      'delta: interrupted: run repown in it',
+      'the sign-in was not checked online: repown doctor --online in a clone checks it',
     ]);
   });
 
-  test('all ready is one line', () => {
-    assert.deepEqual(batchSummary([{ path: join(CWD, 'alpha'), code: 0, blocker: null }], CWD), ['set up 1 clone: 1 ready']);
+  test('every clone set up', () => {
+    assert.deepEqual(batchSummary([{ path: join(CWD, 'alpha'), code: 0, blocker: null }], CWD, 1), [
+      'set up 1 of 1 clone',
+      'the sign-in was not checked online: repown doctor --online in a clone checks it',
+    ]);
   });
 
   test('a clone path with a control character is shown escaped', () => {
-    const [, line] = batchSummary([{ path: join(CWD, 'odd\tname'), code: 1, blocker: null }], CWD);
+    const [, line] = batchSummary([{ path: join(CWD, 'odd\tname'), code: 1, blocker: null }], CWD, 1);
     assert.equal(/[\x00-\x1f]/.test(line!), false);
   });
 });

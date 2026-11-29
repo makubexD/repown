@@ -508,16 +508,22 @@ describe('start screen, played with key presses', () => {
       });
       const theirs = cloneAt(root, 'theirs');
       execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/octo-org/theirs.git'], { cwd: theirs });
+      // Another tool's pre-push hook: setup --guard refuses there, writing nothing, and the batch goes on.
+      const hooked = cloneAt(root, 'gamma');
+      execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/octocat/gamma.git'], { cwd: hooked });
+      writeFileSync(join(hooked, '.git', 'hooks', 'pre-push'), '#!/bin/sh\n# another tool\nexit 0\n');
       // Menu: Set up a clone found here, Set up the clones your accounts own, Record, Remove, Check, Help, Quit.
       const run = await play((prompter) => runHome({ prompter, cwd: root }), [
         [down, enter], [enter], [down, enter], [down, enter], [up, enter],
       ], { patience: 300_000 });
       assert.equal(run.result, 0, run.screen + run.stderr);
       const joined = run.screen.replace(/\n│ {2}/g, ' ');
-      assert.match(joined, /These clones will be set up as their owner: the pin, the push guard on, and new branches pushed without -u\./);
-      assert.match(run.screen, /octocat \(2\)/);
-      assert.match(joined, /Not included: 1 owned by someone else, on another host, or with no remote\./);
-      assert.match(run.stderr, /set up 2 clones: 2 ready/);
+      assert.match(joined, /These clones will be set up as their owner: the pin, the push guard on, and \(where git supports it\) new branches pushed without -u\./);
+      assert.match(run.screen, /octocat \(3\)/);
+      assert.match(joined, /Not included: 1 owned by someone else, on another host, or by no account repown can read\./);
+      assert.match(run.stderr, /set up 2 of 3 clones; 1 failed$/m);
+      assert.match(run.stderr, /gamma: setup exited 1 \(above\): run repown in it/);
+      assert.match(run.stderr, /the sign-in was not checked online/);
       for (const dir of mine) {
         assert.equal(execFileSync('git', ['config', '--local', 'repown.account'], { cwd: dir, encoding: 'utf8' }).trim(), 'octocat');
         assert.ok(existsSync(join(dir, '.git', 'hooks', 'pre-push')), dir);
@@ -525,8 +531,9 @@ describe('start screen, played with key presses', () => {
       assert.throws(() => execFileSync('git', ['config', '--local', 'repown.account'], { cwd: theirs, stdio: 'pipe' }), 'the clone someone else owns is left alone');
       const frames = run.screen.split('repown · not a clone:');
       assert.equal(frames.length, 3, run.screen);
-      assert.match(frames[2]!, /Clones {5}3 below this folder: 1 not set up, 2 set up/);
-      assert.doesNotMatch(frames[2]!, /Set up the clones your accounts own/);
+      const again = frames[2]!.replace(/\s*\n│\s+/g, ' ');
+      assert.match(again, /Clones {5}4 below this folder: 2 not set up \(1 owned by your accounts\), 2 set up/);
+      assert.match(again, /○ Set up the clones your accounts own/, 'the one that failed is still offered');
     });
   });
 

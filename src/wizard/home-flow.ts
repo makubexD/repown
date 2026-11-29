@@ -7,7 +7,7 @@ import type { Result } from '../core/result.ts';
 import type { Choice } from './engine.ts';
 import { HOME_DEPTH, type HomeClone, type HomeState } from './home-context.ts';
 import {
-  BATCH_EACH, BATCH_INTRO, BATCH_SETUP, batchHint, batchLeftOut,
+  BATCH_EACH, BATCH_INTRO, BATCH_SETUP, BATCH_SIGNIN, batchConflicted, batchHint, batchLeftOut,
   CD_NOTE, CHECK_MACHINE, HELPER_LINE, HINT_ACCOUNT, HINT_DOCTOR, HINT_FIX,
   HINT_REMOVE, NONE_RECORDED, NOT_SET_UP, QUIT, RECORD_ACCOUNT, REMOVE_ACCOUNT, SET_UP, SETUP_CLONE, SHOW_HELP, STOP_GH,
   clonesNone, clonesSome, couldNotRead, defaultLine, moreClones, recordedLine, setupHint, shellLine, unreadableLine,
@@ -68,12 +68,38 @@ export interface OwnedClone {
   readonly account: string;
 }
 
-/** What the batch setup would run on (ADR-034): ADR-033's owned count, in path order. */
+/**
+ * What the batch setup would run on (ADR-034): ADR-033's owned count, in path order, less any
+ * clone already pinned to another account or holding another email of its own: setup's own
+ * screen shows what it would replace, so those are set up one at a time.
+ */
 export function ownedPending(home: HomeState): OwnedClone[] {
-  return home.clones
-    .filter((clone) => !clone.setUp)
-    .flatMap((clone) => { const account = ownerAccount(clone, home.registry); return account ? [{ path: clone.path, account }] : []; })
-    .sort((a, b) => relative(home.cwd, a.path).localeCompare(relative(home.cwd, b.path)));
+  return ownedOf(home).filter((entry) => !entry.conflict).map(({ path, account }) => ({ path, account }));
+}
+
+interface Owned extends OwnedClone {
+  readonly conflict: boolean;
+}
+
+function ownedOf(home: HomeState): Owned[] {
+  const owned = home.clones.filter((clone) => !clone.setUp).flatMap((clone) => {
+    const account = ownerAccount(clone, home.registry);
+    return account ? [{ path: clone.path, account, conflict: conflicts(clone, account, home.registry) }] : [];
+  });
+  return owned.sort((a, b) => relative(home.cwd, a.path).localeCompare(relative(home.cwd, b.path)));
+}
+
+/** The clone already says it is someone else's: another pin, or another email of its own. */
+function conflicts(clone: HomeClone, login: string, registry: Result<Registry>): boolean {
+  const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+  if (clone.pinnedTo && !same(clone.pinnedTo, login)) return true;
+  const email = registry.ok ? registry.value.accounts[login]?.email : undefined;
+  return !!clone.localEmail && !!email && !same(clone.localEmail, email);
+}
+
+/** A clone's path as the batch shows it: relative to this folder, escaped. */
+export function shownPath(cwd: string, path: string): string {
+  return printable(relative(cwd, path) || '.');
 }
 
 /** The review before anything runs: by account, up to LIST_CAP clones each, then the command. */
@@ -83,12 +109,13 @@ export function batchReview(home: HomeState): string[] {
   const lines = [BATCH_INTRO];
   for (const account of accounts) lines.push(...accountBlock(home.cwd, account, owned.filter((entry) => entry.account === account)));
   lines.push(BATCH_EACH);
-  const left = home.clones.filter((clone) => !clone.setUp).length - owned.length;
-  return left > 0 ? [...lines, batchLeftOut(left)] : lines;
+  const conflicted = ownedOf(home).length - owned.length;
+  const left = home.clones.filter((clone) => !clone.setUp).length - owned.length - conflicted;
+  return [...lines, ...(conflicted > 0 ? [batchConflicted(conflicted)] : []), ...(left > 0 ? [batchLeftOut(left)] : [])];
 }
 
 function accountBlock(cwd: string, account: string, entries: readonly OwnedClone[]): string[] {
-  const shown = entries.slice(0, LIST_CAP).map((entry) => '    ' + printable(relative(cwd, entry.path)));
+  const shown = entries.slice(0, LIST_CAP).map((entry) => '    ' + shownPath(cwd, entry.path));
   const more = entries.length > LIST_CAP ? ['    and ' + (entries.length - LIST_CAP) + ' more'] : [];
   return ['  ' + printable(account) + ' (' + entries.length + ')', ...shown, ...more];
 }
@@ -105,18 +132,31 @@ export interface BatchResult {
   readonly blocker: string | null;
 }
 
-/** The counts, then each clone with something in the way, then each whose setup failed. */
-export function batchSummary(results: readonly BatchResult[], cwd: string): string[] {
-  const failed = results.filter((result) => result.code !== 0);
-  const blocked = results.filter((result) => result.code === 0 && result.blocker);
-  const ready = results.length - failed.length - blocked.length;
-  const counts = [ready + ' ready', ...(blocked.length ? [blocked.length + ' with something in the way of the next push'] : []), ...(failed.length ? [failed.length + ' failed'] : [])];
-  const name = (result: BatchResult): string => printable(relative(cwd, result.path));
+/** setup's exit code when Ctrl-C stopped its steps. */
+export const INTERRUPTED = 130;
+
+/**
+ * How many were set up of those planned, then each clone with something in the way, each that
+ * failed, the one interrupted, and that the sign-in was not checked: "set up" never claims more.
+ */
+export function batchSummary(results: readonly BatchResult[], cwd: string, planned: number): string[] {
+  const by = (keep: (result: BatchResult) => boolean): BatchResult[] => results.filter(keep);
+  const done = by((result) => result.code === 0);
+  const blocked = done.filter((result) => result.blocker);
+  const failed = by((result) => result.code !== 0 && result.code !== INTERRUPTED);
+  const stopped = by((result) => result.code === INTERRUPTED);
+  const extras = countsOf([[blocked.length, 'with something in the way of the next push'], [failed.length, 'failed'], [stopped.length, 'interrupted'], [planned - results.length, 'not run']]);
   return [
-    'set up ' + results.length + (results.length === 1 ? ' clone: ' : ' clones: ') + counts.join(', '),
-    ...blocked.map((result) => name(result) + ': the next push will fail: ' + printable(result.blocker!) + ' (run repown in it)'),
-    ...failed.map((result) => name(result) + ': setup exited ' + result.code + ' (above)'),
+    'set up ' + done.length + ' of ' + planned + (planned === 1 ? ' clone' : ' clones') + (extras ? '; ' + extras : ''),
+    ...blocked.map((result) => shownPath(cwd, result.path) + ': the next push will fail: ' + printable(result.blocker!) + ' (run repown in it)'),
+    ...failed.map((result) => shownPath(cwd, result.path) + ': setup exited ' + result.code + ' (above): run repown in it'),
+    ...stopped.map((result) => shownPath(cwd, result.path) + ': interrupted: run repown in it'),
+    BATCH_SIGNIN,
   ];
+}
+
+function countsOf(counts: readonly (readonly [number, string])[]): string {
+  return counts.filter(([count]) => count > 0).map(([count, what]) => count + ' ' + what).join(', ');
 }
 
 function batchItem(home: HomeState): Choice[] {

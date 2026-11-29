@@ -13,23 +13,33 @@ screen should do it.
 
 - **A menu item, `Set up the clones your accounts own`**, after `Set up a clone found here`,
   only while at least one such clone is not set up. Its hint is the count.
+- **Only clones that say nothing else.** A clone already pinned to another account
+  (`repown.account` or the credential key), or holding another email of its own, is left
+  out: guided setup shows "pinned to X" before replacing it, and a batch would replace it
+  silently. It is counted in the review, to be set up on its own.
 - **A review before anything runs**, in the frame: the clones by account (20 per account,
-  then a count), the command each runs, and how many clones not set up are left out (owned
-  by someone else, on another host, or with no remote). Then `Set them up?` with **Back
+  then a count), the command each runs, and how many clones not set up are left out, and why
+  (another identity in the clone; owned by someone else, on another host, or by no account
+  repown can read). Then `Set them up?` with **Back
   first**, so Enter twice runs nothing.
 - **Each clone runs setup's own `run()`**, in path order:
-  `repown setup <account> --guard --auto-upstream --no-input --cwd=<path>`. These are the
+  `repown setup --guard --auto-upstream --no-input --cwd=<path> -- <account>`. These are the
   answers Recommended gives for this clone that need nobody: the pin, the push guard, and
-  `push.autoSetupRemote`. Re-authoring, fetching, re-pointing and gh stay each clone's own
+  `push.autoSetupRemote` (which setup leaves out, saying so, on git before 2.37). Re-authoring, fetching, re-pointing and gh stay each clone's own
   decision (ADR-026): they rewrite history, use the network, or change another account.
   Setup's online sign-in check is never asked under `--no-input` (ADR-032). Setup prints its
   own report for each clone, under a `── <path>` line.
 - **A summary**, then the start screen again, read afresh (as after a machine action,
-  ADR-028): `set up N clones: R ready[, B with something in the way of the next push][, F
-  failed]`, then each clone in the way with its first blocker (`run repown in it`), then each
-  that failed with setup's exit code. "In the way" is read after the run, from the same
-  blockers setup reports (ADR-026).
-- **Ctrl-C** stops after the clone that is running; the summary covers what ran.
+  ADR-028): `set up S of N clones[; B with something in the way of the next push][, F
+  failed][, I interrupted][, R not run]`, then each clone in the way with its first blocker,
+  each that failed or was interrupted, each with `run repown in it`, and that the sign-in was
+  not checked online. It never says "ready": nothing here asked the remote (ADR-032). "In the
+  way" is read after the run, from the same blockers setup reports (ADR-026). One clone's
+  failure, even an exception, is that clone's; the batch goes on.
+- **Ctrl-C is setup's own.** While a clone's steps run, setup stops them (exit 130) and the
+  batch stops there. At any other moment Node's default ends repown, as for a typed setup:
+  a batch-wide handler would let a clone carry on from a git read that Ctrl-C had cut short
+  (measured in review: a killed child reads as "not set").
 
 ## Alternatives considered
 

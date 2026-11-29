@@ -7,6 +7,16 @@ commands. How a release is cut: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+- `repown doctor`'s Machine default also says who a clone repown hasn't pinned pushes as:
+  the username git sends to github.com (`credential.username`) and the file it is set in,
+  and, for a username set for an organisation's path, who clones under it push as instead
+  (or that a later entry overrides it).
+
+### Changed
+- The advice to make such a clone refuse to commit starts `optional:` (pinning each clone is
+  the fix), and shows its file with Windows separators on Windows.
+
 ## [0.8.0] - 2026-11-29
 
 ### Added

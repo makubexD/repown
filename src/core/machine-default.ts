@@ -21,6 +21,18 @@ export interface IncludeIf {
   readonly file: string;
 }
 
+/**
+ * A `credential.<url>.username` for a github.com URL with a path (an organisation's): git
+ * matches the path, and the last matching entry in read order wins (measured, ADR-033).
+ */
+export interface ScopedUsername {
+  readonly url: string;
+  readonly user: string;
+  readonly file: string;
+  /** A path-free entry read after it wins, so it applies to no clone. */
+  readonly overridden: boolean;
+}
+
 export interface MachineDefault {
   readonly name: string | null;
   readonly email: string | null;
@@ -34,18 +46,63 @@ export interface MachineDefault {
   readonly includeIfs: readonly IncludeIf[];
   /** The variables the guard refuses that are set in this shell: names only. */
   readonly env: readonly string[];
+  /** The username git sends to github.com from such a clone; null when the helper picks. */
+  readonly pushUser: string | null;
+  readonly pushFile: string | null;
+  /** Usernames for github.com paths: who clones under them push as instead, or overridden. */
+  readonly scopedUsernames: readonly ScopedUsername[];
 }
+
+const GITHUB = 'https://github.com';
 
 export async function readMachineDefault(env: NodeJS.ProcessEnv = process.env): Promise<MachineDefault> {
   const dir = await mkdtemp(join(tmpdir(), 'repown-default-'));
   try {
-    return { ...await readFrom(new Git(dir)), emailVariable: !!env['EMAIL'], env: hostileSet(env) };
+    const git = new Git(dir);
+    const [identity, push] = await Promise.all([readFrom(git), readPush(git)]);
+    return { ...identity, ...push, emailVariable: !!env['EMAIL'], env: hostileSet(env) };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 }
 
-type FromConfig = Omit<MachineDefault, 'emailVariable' | 'env'>;
+type Push = Pick<MachineDefault, 'pushUser' | 'pushFile' | 'scopedUsernames'>;
+type FromConfig = Omit<MachineDefault, 'emailVariable' | 'env' | keyof Push>;
+
+/**
+ * Who git signs in to github.com as without a clone's pin. git applies every matching
+ * `credential.<url>.username` in the order it reads config, and the last wins (measured):
+ * the path counts in the match, and only reaching the helper depends on useHttpPath.
+ */
+async function readPush(git: Git): Promise<Push> {
+  const entries = (await git.configOrigins('^credential\\..*username$')).flatMap(forGithub);
+  const pathFree = entries.filter((entry) => entry.path === null);
+  const last = pathFree.at(-1);
+  const scoped = entries.flatMap((entry, at) => entry.path === null ? [] : [{
+    url: entry.url, user: entry.user, file: entry.file, overridden: pathFree.some((later) => entries.indexOf(later) > at),
+  }]);
+  return { pushUser: last?.user ?? null, pushFile: last?.file ?? null, scopedUsernames: scoped };
+}
+
+interface GithubUsername {
+  readonly url: string;
+  readonly path: string | null;
+  readonly user: string;
+  readonly file: string;
+}
+
+/**
+ * A username entry that applies to github.com over https: the bare key, or a URL git matches
+ * against `https://github.com/...` (host in any case, a trailing slash, no user part; measured).
+ */
+function forGithub(entry: ConfigEntry): GithubUsername[] {
+  if (entry.key === 'credential.username') return [{ url: GITHUB, path: null, user: entry.value, file: entry.file }];
+  const url = entry.key.slice('credential.'.length, -'.username'.length);
+  const found = /^https:\/\/github\.com(\/(.*))?$/i.exec(url);
+  if (!found) return [];
+  const path = found[2] ? found[2] : null;
+  return [{ url, path, user: entry.value, file: entry.file }];
+}
 
 async function readFrom(git: Git): Promise<FromConfig> {
   const [name, email, useConfigOnly, files] = await Promise.all([
@@ -68,15 +125,16 @@ export function withoutEmail(machine: MachineDefault): string {
 }
 
 /**
- * How to make such a clone refuse to commit instead, printed and never run; null when it
- * already does. useConfigOnly alone changes nothing while a default email is set.
+ * How to make such a clone refuse to commit instead: optional (pinning each clone is the fix),
+ * printed and never run; null when it already refuses. useConfigOnly alone changes nothing
+ * while a default email is set. `showPath` draws the file as the caller shows paths.
  */
-export function refuseAdvice(machine: MachineDefault): string | null {
+export function refuseAdvice(machine: MachineDefault, showPath: (path: string) => string = (path) => path): string | null {
   if (!machine.email && machine.useConfigOnly) return null;
   const turnOn = copyableCommand(['git', 'config', '--global', 'user.useConfigOnly', 'true']) ?? '';
-  const lead = 'to make a clone repown hasn\'t pinned refuse to commit instead: ';
+  const lead = "optional: to make a clone repown hasn't pinned refuse to commit instead: ";
   if (!machine.email) return lead + turnOn;
-  const where = machine.emailFile ? 'remove user.email from ' + machine.emailFile : 'stop setting user.email for every command';
+  const where = machine.emailFile ? 'remove user.email from ' + showPath(machine.emailFile) : 'stop setting user.email for every command';
   return lead + where + ', then ' + turnOn;
 }
 

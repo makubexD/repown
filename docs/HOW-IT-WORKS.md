@@ -99,11 +99,13 @@ This machine
   GCM            git-credential-manager
   gh active      octo-work
 
-Machine default (what a clone repown hasn't pinned commits as)
+Machine default (who a clone repown hasn't pinned commits and pushes as)
   user.name      Octo Work
   user.email     octo-work@example.invalid   (/home/octocat/.gitconfig)
   belongs to     no recorded account
-       to make a clone repown hasn't pinned refuse to commit instead: remove user.email from /home/octocat/.gitconfig, then git config --global user.useConfigOnly true
+  pushes as      octo-work on github.com   (/home/octocat/.gitconfig)
+                 under https://github.com/octo-org: octo-org-user   (/home/octocat/.gitconfig)
+       optional: to make a clone repown hasn't pinned refuse to commit instead: remove user.email from /home/octocat/.gitconfig, then git config --global user.useConfigOnly true
 
 Accounts
   octocat        (this clone)  git: not signed in yet (the first push signs in) · gh: not signed in
@@ -133,7 +135,9 @@ repositories until each is pinned.
 | `user.email  none: git makes one up from this machine's user and host name` | no default address, and `user.useConfigOnly` is off: git commits as `<user>@<host>` (or as `EMAIL`, when that variable is set: `none: git uses the EMAIL variable instead`) |
 | `user.email  none: useConfigOnly is on, so a clone repown hasn't pinned can't commit` | git refuses to commit there until the clone has its own email, so nothing reaches the wrong account |
 | `belongs to  <login>` or `no recorded account` | the recorded account whose email it is (left out when the registry can't be read) |
-| `to make a clone repown hasn't pinned refuse to commit instead: …` | printed, never run. With a default address that means removing it from its file, then turning on `user.useConfigOnly`: on its own, `useConfigOnly` changes nothing while an address is set |
+| `pushes as  <user> on github.com   (<file>)` | the username git sends to github.com from such a clone, and its file: of every `credential.username` and `credential.https://github.com.username` entry, the last git reads (not the most specific: measured). `none set: the credential helper picks the account` when there is none |
+| `under https://github.com/<org>: <user>   (<file>)` | a username set for an organisation's path: a clone under it that repown hasn't pinned pushes as that user instead. git matches the path, and the last matching entry wins; `, overridden by a later entry` when a path-free one is read after it, so it applies to no clone. A clone's own pin is read after all of these, so it wins (measured) |
+| `optional: to make a clone repown hasn't pinned refuse to commit instead: …` | printed, never run. With a default address that means removing it from its file, then turning on `user.useConfigOnly`: on its own, `useConfigOnly` changes nothing while an address is set |
 | `includeIf  gitdir:~/work/ -> ~/.gitconfig-work` | a folder rule that sets config, often an identity, for clones under it |
 | `WARN  shell  GH_TOKEN is set: the guard refuses every push while it is` | one per variable the guard refuses (`GH_TOKEN`, `GITHUB_TOKEN`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_EMAIL`), by name only; it counts in the closing line's `· N warnings` |
 

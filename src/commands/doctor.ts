@@ -334,14 +334,25 @@ function printDefault(machine: MachineDefault, registry: Result<Registry>): numb
   out.field('user.name', out.printable(machine.name ?? 'none'));
   out.field('user.email', machine.email ? out.printable(machine.email) + '   (' + emailWhere(machine.emailFile) + ')' : 'none: ' + withoutEmail(machine));
   if (machine.email && registry.ok) out.field('belongs to', out.printable(ownerOfEmail(machine.email, registry.value) ?? 'no recorded account'));
-  const advice = refuseAdvice(machine);
+  printPush(machine);
+  const advice = refuseAdvice(machine, (path) => out.displayPath(path));
   if (advice) out.detail(out.printable(advice));
   for (const [index, rule] of machine.includeIfs.entries()) out.field(index === 0 ? 'includeIf' : '', out.printable(rule.condition + ' -> ' + rule.path));
   for (const name of machine.env) out.warn('shell', name + ' is set: the guard refuses every push while it is');
   return machine.env.length;
 }
 
-const DEFAULT_HEADING = "Machine default (what a clone repown hasn't pinned commits as)";
+const DEFAULT_HEADING = "Machine default (who a clone repown hasn't pinned commits and pushes as)";
+
+/** Who such a clone signs in to github.com as, and who clones under an organisation's path do. */
+function printPush(machine: MachineDefault): void {
+  const where = (file: string | null): string => file ? '   (' + out.displayPath(out.printable(file)) + ')' : '';
+  out.field('pushes as', machine.pushUser ? out.printable(machine.pushUser) + ' on github.com' + where(machine.pushFile) : 'none set: the credential helper picks the account');
+  for (const scoped of machine.scopedUsernames) {
+    const said = scoped.overridden ? ', overridden by a later entry' : '';
+    out.field('', 'under ' + out.printable(scoped.url + ': ' + scoped.user) + said + where(scoped.file));
+  }
+}
 
 function emailWhere(file: string | null): string {
   return file ? out.displayPath(out.printable(file)) : 'set for every git command: -c or GIT_CONFIG_*';

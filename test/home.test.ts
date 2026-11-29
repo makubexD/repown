@@ -337,7 +337,7 @@ function writeRegistry(raw: string): string {
   return path;
 }
 
-const NO_DEFAULT = { name: null, email: null, emailFile: null, useConfigOnly: false, emailVariable: false, includeIfs: [], env: [] };
+const NO_DEFAULT = { name: null, email: null, emailFile: null, useConfigOnly: false, emailVariable: false, includeIfs: [], env: [], pushUser: null, pushFile: null, scopedUsernames: [] };
 
 function shown(home: Awaited<ReturnType<typeof readHome>>, label: string): string {
   const line = summaryLines(home).find((text) => text.includes(label));

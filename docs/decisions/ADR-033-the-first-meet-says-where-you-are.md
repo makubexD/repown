@@ -51,6 +51,16 @@ What git does with a clone that has no email of its own (git 2.50.1.windows.1, 2
 - No default address and `useConfigOnly` on: git refuses the commit.
 - `git config --global` reads only `~/.gitconfig` when it exists, so an email kept in
   `~/.config/git/config` beside it is missed, while git's own read, and commits, use it.
+- (2026-11-29) Which `credential.<url>.username` git sends, measured with `git credential fill`
+  and a real push to a local server answering 401: every entry whose URL matches applies, the
+  path included (an organisation's `https://github.com/<org>`), in the order git reads config,
+  and the last wins: not the most specific, as `git config --get-urlmatch` would pick.
+  `credential.useHttpPath` decides only whether the path reaches the helper. A clone's own
+  pin is local config, read after global and system, so it wins over every global entry.
+  (A first probe here read the path-scoped entry as unused: its clone had a local pin, read
+  last, which hid the ordering.) Doctor shows the last path-free entry as who such a clone
+  pushes as, and each organisation's entry as who clones under it push as instead, or as
+  overridden when a path-free entry is read after it.
 - Inside a clone, a `--global --includes` read applies `includeIf "gitdir:…"` rules for that
   clone; from a folder outside any repository none applies.
 

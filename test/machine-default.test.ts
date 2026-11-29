@@ -93,6 +93,43 @@ describe('readMachineDefault', () => {
     }
   });
 
+  test('who an unpinned clone pushes to github.com as: the last matching entry git reads, and its file', async () => {
+    box.writeGlobalConfig('[credential]\n\tusername = octo-work\n');
+    const found = await read();
+    assert.equal(found.pushUser, 'octo-work');
+    assert.equal(found.pushFile, process.env['GIT_CONFIG_GLOBAL']);
+    box.writeGlobalConfig('[credential]\n\tusername = octo-work\n[credential "https://github.com"]\n\tusername = octocat\n');
+    assert.equal((await read()).pushUser, 'octocat', 'read last');
+    box.writeGlobalConfig('[credential "https://GitHub.com/"]\n\tusername = octocat\n[credential]\n\tusername = octo-work\n');
+    assert.equal((await read()).pushUser, 'octo-work', 'the bare key read last wins: not the most specific (measured)');
+  });
+
+  test('another host, another scheme or a user part never counts, nor names the file', async () => {
+    const other = join(box.dir, '..', 'other.gitconfig');
+    writeFileSync(other, '[credential "https://gitlab.example.invalid"]\n\tusername = octocat\n[credential "http://github.com"]\n\tusername = octocat\n[credential "https://octo-work@github.com"]\n\tusername = octocat\n');
+    box.writeGlobalConfig('[credential]\n\tusername = octocat\n[include]\n\tpath = ' + other.replace(/\\/g, '/') + '\n');
+    const found = await read();
+    assert.equal(found.pushUser, 'octocat');
+    assert.equal(found.pushFile, process.env['GIT_CONFIG_GLOBAL']);
+    assert.deepEqual(found.scopedUsernames, []);
+  });
+
+  test('no username set: the helper picks', async () => {
+    box.writeGlobalConfig('');
+    const found = await read();
+    assert.equal(found.pushUser, null);
+    assert.deepEqual(found.scopedUsernames, []);
+  });
+
+  test('an organisation\'s path: used for clones under it, unless a path-free entry is read after it (measured)', async () => {
+    box.writeGlobalConfig('[credential]\n\tusername = octo-work\n[credential "https://github.com/octo-org"]\n\tusername = octo-org-user\n');
+    const found = await read();
+    assert.equal(found.pushUser, 'octo-work');
+    assert.deepEqual(found.scopedUsernames.map(({ url, user, overridden }) => ({ url, user, overridden })), [{ url: 'https://github.com/octo-org', user: 'octo-org-user', overridden: false }]);
+    box.writeGlobalConfig('[credential "https://github.com/octo-org"]\n\tusername = octo-org-user\n[credential]\n\tusername = octo-work\n');
+    assert.equal((await read()).scopedUsernames[0]!.overridden, true);
+  });
+
   test('no email at all is null, never a guess', async () => {
     box.writeGlobalConfig('');
     const found = await read();

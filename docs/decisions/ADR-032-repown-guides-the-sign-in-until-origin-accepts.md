@@ -28,8 +28,12 @@ found offline cases where repown said "ready" while git would sign in as someone
      sure you have the correct access rights` / `and the repository exists.`, which is why
      the last line alone (`networkReason`) said nothing useful.
 3. Opening a URL without a shell, per OS: not yet measured (needs a visible browser).
-4. `git credential-manager github login` over an account GCM already holds: not yet
-   measured (needs the user's account).
+4. `git credential-manager github login --username <account> --browser --force` over an
+   account GCM already holds (GCM 2.6.1, Windows, 2026-11-28): it signed in again through the
+   browser, exited 0, and the store still listed the same accounts; `--online` then passed.
+   With a GitHub session already open in the browser, the sign-in finished without a click
+   (about 9 s). One earlier run showed no browser window and was stopped after a few minutes;
+   while GCM waits, repown waits too, and Ctrl-C ends it.
 5. Fine-grained token without write access, OAuth app not authorised for SSO: not measured.
    Until they are, those answers stay unclassified (a WARN with git's reason), never guessed.
 
@@ -100,8 +104,7 @@ found offline cases where repown said "ready" while git would sign in as someone
 
 - After setup in a terminal, "done" means origin accepted the sign-in, or the closing line
   says what is left.
-- GCM's `--force` login over an account it already holds (point 4) is unmeasured: it is
-  offered on the strength of the command measured for a fresh sign-in. If it misbehaves, the
-  loop says the repair didn't help and stops, and the printed advice remains.
+- GCM's `--force` login over an account it already holds is measured (point 4). If it
+  fails, the loop says the repair didn't help and stops, and the printed advice remains.
 - Ctrl-C at any of these questions stops the guide (as No) instead of cancelling the
   command, so setup's closing line and summary still print.

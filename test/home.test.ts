@@ -251,7 +251,7 @@ describe('start screen', () => {
     const path = join(cwd, 'odd\tname');
     const home: HomeState = {
       cwd, registry: ok({ accounts: {}, unreadable: [] }), ghIsHelper: false, machine: NO_DEFAULT,
-      clones: [{ path, setUp: false, owner: null, ownerHost: null }],
+      clones: [{ path, setUp: false, owner: null, ownerHost: null, localEmail: null, pinnedTo: null }],
     };
     const [choice] = listedClones(home).clones;
     assert.equal(choice!.value, path);

@@ -1350,13 +1350,17 @@ flowchart TD
   SET --> LIST["not set up first, at most 20<br/>then: and N more: repown scan"]
   LIST -->|pick one| RUN["close the frame with the command, then setup in that clone"]
   LIST -->|"← Back"| MENU
+  MENU -->|"a clone your accounts own is not set up"| BATCH["Set up the clones your accounts own"]
+  BATCH --> REVIEW["the review, then: Set them up?"]
+  REVIEW -->|"← Back"| MENU
   MENU -->|gh is the helper| FIX["Stop gh serving credentials"]
   MENU --> ADD["Record an account"]
   MENU -->|"an account is recorded, every entry reads"| REM["Remove an account"]
   REM --> WHICH["which account, then confirm"]
   WHICH -->|"← Back"| MENU
   MENU --> DOC["Check this machine"]
-  FIX & ADD & WHICH & DOC -->|"the command runs, then"| HOME
+  REVIEW -->|"Set up N clones"| EACH["setup in each, then a summary"]
+  FIX & ADD & WHICH & DOC & EACH -->|"the command runs, then"| HOME
   MENU --> SH["Show help, exit 0"]
   MENU --> QUIT["Quit, exit 0"]
   MENU -->|Esc or Ctrl-C| ESC["exit 130, nothing changed"]
@@ -1381,6 +1385,7 @@ setting ([ADR-027](decisions/ADR-027-the-wizard-decorates-only-where-it-draws-co
 │
 ◆  What next?
 │  ● Set up a clone found here (2 not set up)
+│  ○ Set up the clones your accounts own (1 clone, as their owner)
 │  ○ Stop gh serving credentials
 │  ○ Record an account
 │  ○ Remove an account
@@ -1403,12 +1408,13 @@ indented two spaces:
   Clones     3 below this folder: 2 not set up (1 owned by your accounts), 1 set up
 What next?
   1) Set up a clone found here  -- 2 not set up
-  2) Stop gh serving credentials  -- repown fix
-  3) Record an account  -- repown accounts add
-  4) Remove an account  -- repown accounts remove
-  5) Check this machine  -- repown doctor
-  6) Show help
-  7) Quit
+  2) Set up the clones your accounts own  -- 1 clone, as their owner
+  3) Stop gh serving credentials  -- repown fix
+  4) Record an account  -- repown accounts add
+  5) Remove an account  -- repown accounts remove
+  6) Check this machine  -- repown doctor
+  7) Show help
+  8) Quit
   choice [1]: 
 ```
 
@@ -1475,6 +1481,50 @@ line between them:
   Clones     none below this folder (3 levels)
   cd into a clone (or git clone one), then run repown
 ```
+
+**Set up the clones your accounts own** ([ADR-034](decisions/ADR-034-the-start-screen-sets-up-owned-clones-in-one-pass.md)).
+Only while a clone not set up has a push URL owned by a recorded account on that host (the
+`owned by your accounts` count). A clone already pinned to another account, or holding
+another email of its own, is left out and counted: its own setup shows what it would
+replace. It shows what will happen, then asks, with **← Back** first so Enter twice runs
+nothing:
+
+```
+│  These clones will be set up as their owner: the pin, the push guard on, and (where
+│  git supports it) new branches pushed without -u.
+│    octocat (2)
+│      code/alpha
+│      code/beta
+│  Each runs: repown setup <account> --guard --auto-upstream --no-input
+│  Not included: 1 owned by someone else, on another host, or by no account repown can
+│  read. Set each up on its own.
+│
+◆  Set them up?
+│  ● ← Back
+│  ○ Set up 2 clones
+└
+```
+
+Each clone then runs setup's own command, in path order, under a `── <path>` line, with
+setup's own report. Nothing is re-authored, fetched or re-pointed, and gh isn't touched:
+those stay each clone's own setup ([card 13](#13-guided-setup)). The summary comes last,
+then the start screen again with a fresh summary:
+
+```
+       ✔ set up 2 of 2 clones
+         the sign-in was not checked online: repown doctor --online in a clone checks it
+```
+```
+       ▲ set up 2 of 4 clones; 1 with something in the way of the next push, 1 failed, 1 not run
+         code/beta: the next push will fail: 2 commits by another address (run repown in it)
+         code/gamma: setup exited 1 (above): run repown in it
+         the sign-in was not checked online: repown doctor --online in a clone checks it
+```
+
+"Set up" counts each clone setup finished in, including one with something in the way.
+Ctrl-C is setup's own: while a clone's steps run it stops them (`interrupted: run repown
+in it`) and the batch stops there, with the rest `not run`; at any other moment it ends
+repown, as it would a typed setup, so no clone goes on from a read Ctrl-C cut short.
 
 **Set up a clone found here.** Only when at least one clone was found. The list is the
 clones, not set up first, each as its path relative to this folder, with `not set up`

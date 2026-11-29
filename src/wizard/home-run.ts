@@ -1,11 +1,14 @@
 // The start screen: a summary of this folder, then one menu. Each action prints
 // the command it stands for and runs that command's own run(). Loaded only
 // through the runner start.ts returns, so a typed command never imports it.
-// Once fix, doctor, accounts add or accounts remove has run, failed or not, the screen opens again (ADR-028).
+// Once fix, doctor, accounts add or accounts remove has run, failed or not, the screen opens again (ADR-028),
+// and so it does after the batch setup of the clones your accounts own (ADR-034).
 //
 // Quit exits 0. Esc and Ctrl-C exit 130, the same cancel setup uses. Neither writes.
 
 import fixCommand from '../commands/fix.ts';
+import setupCommand from '../commands/setup.ts';
+import { Git } from '../core/git.ts';
 import doctorCommand from '../commands/doctor.ts';
 import accountsGroup, { asked } from '../commands/accounts.ts';
 import { COMMANDS } from '../program.ts';
@@ -16,13 +19,20 @@ import * as out from '../ui/format.ts';
 import { renderTopHelp } from '../ui/help.ts';
 import { CANCEL, runFlow, type Pass, type Prompter } from './engine.ts';
 import { identityOf, readHome, readSignedIn, type HomeState, type Identity } from './home-context.ts';
-import { BACK as HOME_BACK, MENU, accountChoices, accountOfChoice, commandFor, homeNote, listedClones, menuItems, summaryLines } from './home-flow.ts';
-import { BACK_LABEL, BUSY, CANCELLED, QUIT, WHAT_NEXT, WHICH_ACCOUNT, WHICH_CLONE, homeTitle, recordBlocked, removeLabel, removeNote, removeQuestion } from './home-text.ts';
+import {
+  BACK as HOME_BACK, INTERRUPTED, MENU, accountChoices, accountOfChoice, batchArgv, batchReview, batchSummary, commandFor, homeNote,
+  listedClones, menuItems, ownedPending, shownPath, summaryLines, type BatchResult, type OwnedClone,
+} from './home-flow.ts';
+import {
+  BACK_LABEL, BATCH_SURE, BUSY, CANCELLED, QUIT, WHAT_NEXT, WHICH_ACCOUNT, WHICH_CLONE, batchRun, batchStarted, homeTitle,
+  recordBlocked, removeLabel, removeNote, removeQuestion,
+} from './home-text.ts';
 import { writeProblem } from '../core/registry.ts';
 import { formatCommand, loginStep, newAccountOf, printable, profileSteps, type AccountContext } from './setup-flow.ts';
 import { COMMAND_MARK } from './review-text.ts';
 import { suggester } from './setup-context.ts';
-import { choosePrompter, runSetup } from './setup-run.ts';
+import { choosePrompter, firstBlocking, runSetup } from './setup-run.ts';
+import { relative } from 'node:path';
 
 const CANCELLED_CODE = 130;
 
@@ -87,6 +97,7 @@ async function dispatchChoice(picked: string, prompter: Prompter, home: HomeStat
   if (picked === MENU.quit) return finish(prompter, QUIT, 0);
   if (picked === MENU.help) return showTopHelp(prompter);
   if (picked === MENU.setup) return pickClone(prompter, home);
+  if (picked === MENU.batch) return setUpOwned(prompter, home);
   if (picked === MENU.fix) return again(runOwn(prompter, fixCommand, [], commandFor({ kind: 'fix' })));
   if (picked === MENU.doctor) return again(runOwn(prompter, doctorCommand, [], commandFor({ kind: 'doctor' })));
   if (picked === MENU.account) return recordAccount(prompter, home, deps);
@@ -108,6 +119,60 @@ async function runInClone(prompter: Prompter, cwd: string): Promise<number> {
   const argv = commandFor({ kind: 'setup', path: cwd });
   handOver(prompter, argv);
   return runSetup(setupArgs(cwd), { interactive: true, prompter });
+}
+
+/**
+ * The clones your accounts own (ADR-034): the review, then a confirm with Back first (Enter
+ * twice runs nothing), then setup's own run() in each, a summary, and the screen again.
+ */
+async function setUpOwned(prompter: Prompter, home: HomeState): Promise<number | null | typeof AGAIN> {
+  const owned = ownedPending(home);
+  showLines(prompter, batchReview(home));
+  const sure = await prompter.choose(BATCH_SURE, [{ value: HOME_BACK, label: BACK_LABEL }, { value: MENU.batch, label: batchRun(owned.length) }]);
+  if (sure === CANCEL) return finish(prompter, CANCELLED, CANCELLED_CODE);
+  if (sure === HOME_BACK) return null;
+  if (prompter.outro) prompter.outro(batchStarted(owned.length)); else out.detail(batchStarted(owned.length));
+  prompter.suspend?.();
+  await runEach(owned, home.cwd);
+  return AGAIN;
+}
+
+/**
+ * One clone after another, each setup's own run(). Ctrl-C is setup's: while its steps run it
+ * stops them (exit 130) and the batch stops there; at any other moment it ends repown, as a
+ * typed setup does, so no clone carries on from a read Ctrl-C cut short.
+ */
+async function runEach(owned: readonly OwnedClone[], cwd: string): Promise<void> {
+  const results: BatchResult[] = [];
+  for (const entry of owned) {
+    const result = await setUpOne(entry, cwd);
+    results.push(result);
+    if (result.code === INTERRUPTED) break;
+  }
+  printSummary(results, cwd, owned.length);
+}
+
+async function setUpOne(entry: OwnedClone, cwd: string): Promise<BatchResult> {
+  process.stderr.write('\n');
+  out.detail(out.accent(process.stderr, '── ' + shownPath(cwd, entry.path)));
+  try {
+    const parsed = parseArgs(batchArgv(entry).slice(1), specFor(setupCommand));
+    const code = parsed.ok ? await setupCommand.run(parsed.value) : 2;
+    const blocker = code === 0 ? (await firstBlocking(new Git(entry.path)))?.summary ?? null : null;
+    return { path: entry.path, code, blocker };
+  } catch (error) {
+    // One clone's failure is that clone's: say it, and go on with the next.
+    out.fail('setup', printable(new Error('setup failed in ' + entry.path, { cause: error }).message + ': ' + String(error)));
+    return { path: entry.path, code: 1, blocker: null };
+  }
+}
+
+function printSummary(results: readonly BatchResult[], cwd: string, planned: number): void {
+  const [first, ...rest] = batchSummary(results, cwd, planned);
+  const clean = results.length === planned && results.every((result) => result.code === 0 && !result.blocker);
+  process.stderr.write('\n');
+  out.detail(out.marked(clean ? 'ok' : 'warn', process.stderr, first!));
+  for (const line of rest) out.detail('  ' + line);
 }
 
 /**

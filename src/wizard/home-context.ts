@@ -25,6 +25,9 @@ export interface HomeClone {
   /** The push URL's owner, where the host names one, and that host's provider id. */
   readonly owner: string | null;
   readonly ownerHost: string | null;
+  /** The clone's own user.email, and who it is pinned to (repown.account, else the credential key). */
+  readonly localEmail: string | null;
+  readonly pinnedTo: string | null;
 }
 
 export interface HomeState {
@@ -140,7 +143,8 @@ async function describeClone(dir: string, deps: HomeDeps): Promise<HomeClone | n
   const inspect = deps.inspect ?? inspectRepo;
   const repo = await inspect(snapshotOf(new Git(dir)));
   if (!repo.isRepo) return null;
-  return { path: resolve(dir), setUp: identityProblems(repo).length === 0, owner: repo.owner, ownerHost: repo.owner ? repo.ownerProvider.id : null };
+  return { path: resolve(dir), setUp: identityProblems(repo).length === 0, owner: repo.owner, ownerHost: repo.owner ? repo.ownerProvider.id : null,
+    localEmail: repo.identity.email, pinnedTo: repo.identity.owner ?? repo.identity.account };
 }
 
 function isClone(clone: HomeClone | null): clone is HomeClone {

@@ -156,3 +156,9 @@ Everything, in one place. Nothing here is pushed; only `repown reauthor` makes c
 | git config, whichever scope holds them, or a file it includes (`include.path`) | removes the credential-helper entries `gh auth setup-git` added | `repown fix`, after showing them; undo: `gh auth setup-git` |
 | gh | its active account; in a terminal, an account gh doesn't list yet is added by `gh auth login` (the terminal is handed to gh) | `repown use --gh` (and `setup` when you say Yes) |
 | Git Credential Manager's store | a new github.com sign-in for the account (`git credential-manager github login --force`; the terminal is handed to GCM) | the guided repair of `repown doctor --online` and setup's last step, when you say Yes |
+
+Never written: your global identity. What `repown doctor` prints about it (turning on
+`user.useConfigOnly`, and the `includeIf` rule that makes a new clone commit as its owner's
+account) is text for you to run or paste
+([ADR-033](decisions/ADR-033-the-first-meet-says-where-you-are.md),
+[ADR-036](decisions/ADR-036-doctor-says-who-a-new-clone-commits-as.md)).

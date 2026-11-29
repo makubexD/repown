@@ -58,7 +58,7 @@ See [SPEC.md](../SPEC.md).
 ## Close-out
 
 - [x] 14. Review: `/agent-skills:review` on the whole range; fix what it finds.
-- [ ] 15. Documentation sweep: reconcile README, HOW-IT-WORKS, CONFIGURATION, FAQ,
+- [x] 15. Documentation sweep: reconcile README, HOW-IT-WORKS, CONFIGURATION, FAQ,
       CONTRIBUTING, SECURITY, TROUBLESHOOTING, the ADR index, CHANGELOG and CLAUDE.md with
       the final code, sample output included.
 - [ ] 16. Remove SPEC.md and tasks/todo.md, naming in the commit where each fact now lives.

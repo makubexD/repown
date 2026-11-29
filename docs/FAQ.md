@@ -12,6 +12,7 @@ Short answers, each with where to read more. Every scenario, with diagrams, is i
 | --- | --- | --- | --- | --- |
 | `git config user.email` by hand in each repo | yes, if you never forget | no | no | Forgetting once publishes the wrong address permanently |
 | `includeIf "gitdir:~/work/"` in global config | yes, by folder | only if each folder's config also sets `credential.https://github.com.username` | no | Depends on where a repo happens to be cloned; a clone anywhere else inherits the default |
+| `includeIf "hasconfig:remote.*.url:…"` in global config (git 2.36+) | yes, by the remote's URL as written | only if the included file also sets `credential.https://github.com.username` | no | Matches the URL as text: another case, a `user@` part or an alias is missed. It complements repown rather than replaces it: `repown doctor` prints this rule so a new clone is right before it is pinned |
 | SSH host aliases (`git@github-work:...`) | no | yes | no | Every remote URL has to be rewritten, and keys managed per account |
 | `gh auth switch` | no | only gh's *active* account, while gh is git's credential helper | no | Machine-wide: it breaks the other account's repos |
 | **repown** | yes, per clone | yes, per clone (GitHub over https; on SSH, your key decides) | yes, once `repown guard on`: every commit and tag the push would publish, and where it goes | one `repown setup` per clone |

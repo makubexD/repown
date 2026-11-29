@@ -102,8 +102,10 @@ repown                 # in a terminal: starts the guided setup of this clone
 > only `repown doctor` once and `repown` in each clone.
 
 1. **`repown doctor`, once per machine, from any folder.** It shows who a clone repown
-   hasn't pinned commits as (your global identity, and whose account that is), then ends
-   with a verdict:
+   hasn't pinned commits as (your global identity, and whose account that is), and who a
+   new clone of each account's repositories would commit as, with a rule to paste once if
+   that is the wrong account ([card 1](docs/HOW-IT-WORKS.md#1-set-up-the-machine)). It
+   ends with a verdict:
    - 🟢 `ready: each clone signs in as its own account through Git Credential Manager`
    - 🟢 `ready · no accounts stored yet: the first push signs in once`
    - 🔴 `1 problem: gh answers git's sign-in requests: run repown fix`

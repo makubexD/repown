@@ -38,7 +38,7 @@ See [SPEC.md](../SPEC.md).
 - [x] 8. `repown doctor` prints it in the Machine default section.
       Docs: HOW-IT-WORKS doctor card, TROUBLESHOOTING (the new lines), FAQ ("new clones
       still commit as my work address").
-- [ ] 9. The start screen's `Default` row points at `repown doctor` (H30).
+- [x] 9. The start screen's `Default` row points at `repown doctor` (H30).
       Docs: HOW-IT-WORKS start screen card.
 - [ ] 10. ADR-036 finished; the ADR index; Residual risks for any form left unmeasured;
       CHANGELOG.

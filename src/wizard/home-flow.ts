@@ -10,7 +10,7 @@ import {
   BATCH_EACH, BATCH_INTRO, BATCH_SETUP, BATCH_SIGNIN, batchConflicted, batchHint, batchLeftOut,
   CD_NOTE, CHECK_MACHINE, HELPER_LINE, HINT_ACCOUNT, HINT_DOCTOR, HINT_FIX,
   HINT_REMOVE, NONE_RECORDED, NOT_SET_UP, QUIT, RECORD_ACCOUNT, REMOVE_ACCOUNT, SET_UP, SETUP_CLONE, SHOW_HELP, STOP_GH,
-  clonesNone, clonesOthers, clonesOwned, clonesReady, clonesSome, couldNotRead, defaultLine, moreClones, notSetUpOwned, recordedLine, setupHint, shellLine, unreadableLine,
+  clonesNone, clonesOthers, clonesOwned, clonesReady, clonesSome, couldNotRead, defaultLine, moreClones, newClonesNote, notSetUpOwned, recordedLine, setupHint, shellLine, unreadableLine,
 } from './home-text.ts';
 import { ownerOfEmail, withoutEmail } from '../core/machine-default.ts';
 import { addAccountArgv, printable, type NewAccount } from './setup-flow.ts';
@@ -40,7 +40,7 @@ export function summaryLines(home: HomeState): string[] {
   return [
     row('Accounts', accountsText(home.registry)),
     ...(home.ghIsHelper ? [row('Helper', HELPER_LINE)] : []),
-    row('Default', defaultText(home)),
+    ...defaultLines(home),
     ...(home.machine.env.length > 0 ? [row('Shell', shellLine(home.machine.env))] : []),
     ...clonesLines(home),
   ];
@@ -52,6 +52,25 @@ function defaultText(home: HomeState): string {
   if (!email) return 'none set: ' + withoutEmail(home.machine);
   const owner = home.registry.ok ? ownerOfEmail(email, home.registry.value) : undefined;
   return printable(defaultLine(email, owner));
+}
+
+function defaultLines(home: HomeState): string[] {
+  const others = otherOwners(home);
+  return [row('Default', defaultText(home)), ...(others.length > 0 ? [row('', newClonesNote(others.map(printable)))] : [])];
+}
+
+/**
+ * The recorded accounts, other than the default address's own, that own a clone here not set
+ * up, and that no `hasconfig` rule names (ADR-036): their next clone may start with the
+ * default too. Only a pointer: doctor asks git, this screen starts no process for it.
+ */
+function otherOwners(home: HomeState): string[] {
+  if (!home.registry.ok || !home.machine.email) return [];
+  const mine = ownerOfEmail(home.machine.email, home.registry.value);
+  if (!mine) return [];
+  const owners = home.clones.filter((clone) => !clone.setUp).map((clone) => ownerAccount(clone, home.registry));
+  const named = (login: string): boolean => home.machine.includeIfs.some((rule) => rule.condition.startsWith('hasconfig:') && rule.condition.includes(login));
+  return [...new Set(owners)].filter((login): login is string => login !== null && login !== mine && !named(login)).sort();
 }
 
 export function homeNote(home: HomeState): string | null {

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { ok, err } from '../src/core/result.ts';
 import type { HomeClone, HomeState } from '../src/wizard/home-context.ts';
-import { MENU, batchArgv, batchReview, batchSummary, listedClones, menuItems, ownedPending, pendingSplit } from '../src/wizard/home-flow.ts';
+import { MENU, batchArgv, batchReview, batchSummary, listedClones, menuItems, ownedPending, pendingSplit, summaryLines } from '../src/wizard/home-flow.ts';
 import { parseArgs } from '../src/ui/args.ts';
 import { specFor } from '../src/ui/command.ts';
 import setupCommand from '../src/commands/setup.ts';
@@ -68,6 +68,37 @@ describe('pendingSplit (ADR-035)', () => {
   test('H27 nothing is owned when no account is recorded, or the registry could not be read', () => {
     assert.deepEqual(pendingSplit(home(MIXED.clones, ok({ accounts: {}, unreadable: [] }))), { owned: 0, others: 5 });
     assert.deepEqual(pendingSplit(home(MIXED.clones, err('could not read'))), { owned: 0, others: 5 });
+  });
+});
+
+describe('the Default row points at doctor (ADR-036)', () => {
+  const WORK_DEFAULT = { ...NO_DEFAULT, email: 'OCTO-WORK@example.invalid' };
+  const under = (state: HomeState): string | undefined => {
+    const lines = summaryLines(state);
+    return lines[lines.findIndex((line) => line.startsWith('Default')) + 1];
+  };
+  const NOTE = '           new clones owned by OctoCat may commit as it too: repown doctor checks';
+
+  test('H30 the default is one recorded account\'s, and another owns a clone here that is not set up', () => {
+    assert.equal(under({ ...MIXED, machine: WORK_DEFAULT }), NOTE);
+  });
+
+  test('not when the only owned clones are the default account\'s own, or set up already', () => {
+    const state = home([clone('alpha', false, 'octo-work'), clone('done', true, 'octocat')]);
+    assert.match(under({ ...state, machine: WORK_DEFAULT }) ?? '', /^Clones/);
+  });
+
+  test('not when the default is no recorded account\'s, there is none, or the registry could not be read', () => {
+    assert.match(under({ ...MIXED, machine: { ...NO_DEFAULT, email: 'someone@example.invalid' } }) ?? '', /^Clones/);
+    assert.match(under(MIXED) ?? '', /^Clones/);
+    assert.match(under({ ...home(MIXED.clones, err('could not read')), machine: WORK_DEFAULT }) ?? '', /^Clones/);
+  });
+
+  test('not when a hasconfig rule already names that account: doctor asks git, this screen does not', () => {
+    const rule = { condition: 'hasconfig:remote.*.url:https://github.com/OctoCat/**', path: '~/.gitconfig-octocat', file: 'global.gitconfig' };
+    assert.match(under({ ...MIXED, machine: { ...WORK_DEFAULT, includeIfs: [rule] } }) ?? '', /^Clones/);
+    const folder = { ...rule, condition: 'gitdir:~/OctoCat/' };
+    assert.equal(under({ ...MIXED, machine: { ...WORK_DEFAULT, includeIfs: [folder] } }), NOTE, 'a folder rule says nothing about a clone made elsewhere');
   });
 });
 

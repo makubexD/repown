@@ -123,6 +123,11 @@ export function defaultLine(email: string, owner: string | null | undefined): st
   return 'commits as ' + email + ' · ' + (owner ? owner + "'s" : 'not a recorded account');
 }
 
+/** Under the Default row (ADR-036): a pointer, since only doctor asks git who a new clone commits as. */
+export function newClonesNote(accounts: readonly string[]): string {
+  return 'new clones owned by ' + accounts.join(', ') + ' may commit as it too: repown doctor checks';
+}
+
 export function shellLine(names: readonly string[]): string {
   return names.join(', ') + ' set: the guard refuses pushes while ' + (names.length === 1 ? 'it is' : 'they are');
 }

@@ -1407,6 +1407,7 @@ setting ([ADR-027](decisions/ADR-027-the-wizard-decorates-only-where-it-draws-co
 │  Accounts   2 recorded: octo-work, octocat
 │  Helper     gh serves git's credentials: run repown fix
 │  Default    commits as octo-work@example.invalid · octo-work's
+│             new clones owned by octocat may commit as it too: repown doctor checks
 │  Clones     3 below this folder: 1 set up
 │             1 to set up: owned by your accounts
 │             1 other: owned by no recorded account
@@ -1433,6 +1434,7 @@ indented two spaces:
   Accounts   2 recorded: octo-work, octocat
   Helper     gh serves git's credentials: run repown fix
   Default    commits as octo-work@example.invalid · octo-work's
+             new clones owned by octocat may commit as it too: repown doctor checks
   Clones     3 below this folder: 1 set up
              1 to set up: owned by your accounts
              1 other: owned by no recorded account
@@ -1459,6 +1461,7 @@ indented two spaces.
 | `Accounts` | the registry could not be read | `could not read` and that path. Never `none` |
 | `Helper` | gh's per-host helper entries, the ones `repown fix` removes, are present | `gh serves git's credentials: run repown fix` |
 | `Default` | always: who a clone repown hasn't pinned commits as ([card 1](#1-set-up-the-machine)) | `commits as <address> · <login>'s` or `· not a recorded account` (only the address when the registry can't be read); with no address, `none set:` and what git does then (`git makes one up from this machine's user and host name`, `git uses the EMAIL variable instead`, or `useConfigOnly is on, so a clone repown hasn't pinned can't commit`) |
+| under `Default` | the default address belongs to one recorded account, another recorded account owns a clone found here that is not set up, and no `hasconfig` rule names that account ([ADR-036](decisions/ADR-036-doctor-says-who-a-new-clone-commits-as.md)) | `new clones owned by octocat may commit as it too: repown doctor checks`: a pointer only. This screen asks git nothing more; **Check this machine** says who such a clone commits as, and prints the rule that fixes it ([card 1](#1-set-up-the-machine)) |
 | `Shell` | a variable the guard refuses is set in this shell | `GH_TOKEN set: the guard refuses pushes while it is` (names only, never values) |
 | `Clones` | clones were found, up to 3 levels below, and a recorded account owns one that is not set up ([ADR-035](decisions/ADR-035-the-clones-row-says-whose-are-not-set-up.md)) | `3 below this folder: 1 set up`, then a line for each group not set up that has any, under the value: `1 to set up: owned by your accounts` (the push URL's owner is a recorded account on that host, so it is one you'd pin) and `1 other: owned by no recorded account` (an account you haven't recorded, an organisation, someone else, or no remote: repown can't tell which) |
 | `Clones` | clones were found, and no recorded account owns one that is not set up, or the registry could not be read | `3 below this folder: 2 not set up, 1 set up` |

@@ -496,6 +496,22 @@ describe('start screen, played with key presses', () => {
     });
   });
 
+  test('H30: under Default, a pointer to doctor when another recorded account owns a clone here (ADR-036)', async () => {
+    await withProjects(async (root, box) => {
+      mkdirSync(dirname(registryPath()), { recursive: true });
+      writeFileSync(registryPath(), JSON.stringify({ accounts: {
+        octocat: { name: 'Octo Cat', email: 'octocat@example.invalid' },
+        'octo-work': { name: 'Octo Work', email: 'octo-work@example.invalid' },
+      } }));
+      box.writeGlobalConfig('[user]\n\temail = octo-work@example.invalid\n');
+      const mine = cloneAt(root, 'need');
+      execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/octocat/need.git'], { cwd: mine });
+      const run = await play((prompter) => runHome({ prompter, cwd: root }), [[esc]], { patience: 20_000 });
+      const joined = run.screen.replace(/\n│ {13}/g, ' ');
+      assert.match(joined, /^│ {2}Default {4}commits as octo-work@example\.invalid · octo-work's new clones owned by octocat may commit as it too: repown doctor checks$/m, run.screen);
+    });
+  });
+
   // Two real setups: slow under the full suite's load on Windows, so the wait is long.
   test('H25: Set up the clones your accounts own: Back runs nothing; the run pins each, leaves the rest, and the screen reopens (ADR-034)', { timeout: 400_000 }, async () => {
     await withProjects(async (root) => {

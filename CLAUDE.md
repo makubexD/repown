@@ -105,6 +105,13 @@ Windows and macOS, so watch path separators, `.exe`, `process.platform` and line
 - `src/core/blockers.ts` holds what stops the next push, read once and shared by `repown
   status`, setup's review and settled screen, and setup's closing line (ADR-026). Setup's last
   step (the online sign-in check) runs only when nothing there blocks.
+- `src/core/machine-default.ts` reads who a clone repown hasn't pinned commits as: git's
+  effective config, read from a fresh folder outside any repository, so the XDG file and
+  `-c`/`GIT_CONFIG_*` count while no clone's config or `includeIf` folder rule does (a
+  `--global` read misses the XDG file when `~/.gitconfig` exists: measured). Also
+  `useConfigOnly`, `includeIf` rules, `EMAIL`, and the variables the guard refuses
+  (`hostileSet`, names only). doctor and the start screen show it;
+  nothing writes it, and global config is never written (ADR-033).
 - `src/core/reauthor.ts` is the only code that rewrites history: it fetches the destination
   first, rewrites only what no remote has, writes a `refs/repown/backup/…` ref first, and
   never pushes (ADR-026).

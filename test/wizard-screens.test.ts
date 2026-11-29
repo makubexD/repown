@@ -477,6 +477,25 @@ describe('start screen, played with key presses', () => {
     });
   });
 
+  test('H22: the Default and Shell rows sit in the frame between Accounts and Clones (ADR-033)', async () => {
+    await withProjects(async (root, box) => {
+      cloneAt(root, 'need');
+      box.writeGlobalConfig('[user]\n\temail = octo-work@example.invalid\n');
+      process.env['GIT_AUTHOR_EMAIL'] = 'octocat@example.invalid';
+      try {
+        const run = await play((prompter) => runHome({ prompter, cwd: root }), [[esc]], { patience: 20_000 });
+        const order = ['Accounts', 'Default', 'Shell', 'Clones'].map((label) => run.screen.indexOf(label + ' '));
+        assert.deepEqual([...order].sort((a, b) => a - b), order, run.screen);
+        assert.ok(order.every((at) => at >= 0), run.screen);
+        const joined = run.screen.replace(/\n│ {13}/g, ' ');
+        assert.match(joined, /^│ {2}Default {4}commits as octo-work@example\.invalid · not a recorded account$/m);
+        assert.match(joined, /^│ {2}Shell {6}GIT_AUTHOR_EMAIL set: the guard refuses pushes while it is/m);
+      } finally {
+        delete process.env['GIT_AUTHOR_EMAIL'];
+      }
+    });
+  });
+
   test('F2: no empty line between the summary and What next?', async () => {
     await withProjects(async (root) => {
       cloneAt(root, 'need');

@@ -67,7 +67,7 @@ accounts here, the clones found below, and the next command to run
 **Many existing clones?** `repown scan <dir>` lists every clone below it with its owner,
 identity and guard. Then, in each: `repown setup <account> --guard --no-input`
 ([scripts and CI](CONFIGURATION.md#scripts-and-ci)). Or run `repown` outside a clone: the
-start screen lists the clones up to 2 levels below and sets up the one you pick (run it
+start screen lists the clones up to 3 levels below and sets up the one you pick (run it
 again for the next).
 
 **Choosing an SSH key per clone?** Set it in the clone:

@@ -22,6 +22,7 @@ import { askOnline, closingWithOnline } from './doctor-online.ts';
 import type { SignInReport } from '../core/signin-check.ts';
 import { snapshotOf } from '../core/config-snapshot.ts';
 import { parseGitUrl, type GitUrl } from '../core/url.ts';
+import { ownerOfEmail, readMachineDefault, refuseAdvice, withoutEmail, type MachineDefault } from '../core/machine-default.ts';
 import type { Command } from '../ui/command.ts';
 import * as out from '../ui/format.ts';
 
@@ -48,7 +49,7 @@ export default {
     const git = snapshotOf(gitFor(args));
     const repo = await inspectRepo(git);
     const auth = await inspectAuth(git, probeUrl(repo));
-    const warned = printReport(repo, auth, await loadRegistry());
+    const warned = printReport(repo, auth, await loadRegistry(), await readMachineDefault());
     const found = diagnose(auth, ssoHost(repo));
     if (!flagBool(args, 'online')) { closeDoctor(scoped(repo, found) + warningTally(warned)); return found.code; }
     const online = await askOnline(args, repo, pinnedOf);
@@ -311,16 +312,39 @@ function recordedPhrase(row: AccountRow): string {
 }
 
 /** Prints the machine and its accounts; returns how many sources could not be read. */
-function printReport(repo: RepoState, auth: AuthState, registry: Result<Registry>): number {
+function printReport(repo: RepoState, auth: AuthState, registry: Result<Registry>, machine: MachineDefault): number {
   out.heading(DOCTOR_TITLE);
   const unpinned = unpinnedClone(repo);
   if (unpinned) printClone(repo);
   printMachine(auth, unpinned ? MACHINE_FOR_GITHUB : MACHINE);
+  const shell = printDefault(machine, registry);
   // In an unpinned clone the rows are github.com's sign-ins, none of them this clone's.
   const report = accountRows(registry, auth, unpinned ? null : pinnedOf(repo));
   printAccounts(report);
   out.line();
-  return report.warnings.length;
+  return report.warnings.length + shell;
+}
+
+/**
+ * Who a clone repown hasn't pinned commits as (ADR-033): read-only, and the useConfigOnly
+ * advice is printed, never run. Returns how many warnings it printed (the shell's variables).
+ */
+function printDefault(machine: MachineDefault, registry: Result<Registry>): number {
+  out.heading(DEFAULT_HEADING);
+  out.field('user.name', out.printable(machine.name ?? 'none'));
+  out.field('user.email', machine.email ? out.printable(machine.email) + '   (' + emailWhere(machine.emailFile) + ')' : 'none: ' + withoutEmail(machine));
+  if (machine.email && registry.ok) out.field('belongs to', out.printable(ownerOfEmail(machine.email, registry.value) ?? 'no recorded account'));
+  const advice = refuseAdvice(machine);
+  if (advice) out.detail(out.printable(advice));
+  for (const [index, rule] of machine.includeIfs.entries()) out.field(index === 0 ? 'includeIf' : '', out.printable(rule.condition + ' -> ' + rule.path));
+  for (const name of machine.env) out.warn('shell', name + ' is set: the guard refuses every push while it is');
+  return machine.env.length;
+}
+
+const DEFAULT_HEADING = "Machine default (what a clone repown hasn't pinned commits as)";
+
+function emailWhere(file: string | null): string {
+  return file ? out.displayPath(out.printable(file)) : 'set for every git command: -c or GIT_CONFIG_*';
 }
 
 /**

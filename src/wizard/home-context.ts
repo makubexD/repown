@@ -1,5 +1,6 @@
 // What the start screen reads before it asks: the registry, whether gh is git's
-// credential helper, and the clones below this folder. Read-only. A directory
+// credential helper, the machine default (who a clone repown hasn't pinned commits as,
+// ADR-033), and the clones below this folder with their owners. Read-only. A directory
 // it cannot list is skipped; `repown scan` is the command that reports those.
 
 import { readdir } from 'node:fs/promises';
@@ -13,19 +14,24 @@ import type { Result } from '../core/result.ts';
 import { identityProblems } from '../commands/status.ts';
 import { CONCURRENCY, discover, mapLimited } from '../commands/scan.ts';
 import { signedInLogins } from './setup-flow.ts';
+import { readMachineDefault, type MachineDefault } from '../core/machine-default.ts';
 
-/** How many levels below this folder the start screen looks. `repown scan` looks further. */
-export const HOME_DEPTH = 2;
+/** How many levels below this folder the start screen looks: `repown scan`'s default (ADR-033). */
+export const HOME_DEPTH = 3;
 
 export interface HomeClone {
   readonly path: string;
   readonly setUp: boolean;
+  /** The push URL's owner, where the host names one, and that host's provider id. */
+  readonly owner: string | null;
+  readonly ownerHost: string | null;
 }
 
 export interface HomeState {
   readonly cwd: string;
   readonly registry: Result<Registry>;
   readonly ghIsHelper: boolean;
+  readonly machine: MachineDefault;
   readonly clones: readonly HomeClone[];
 }
 
@@ -40,11 +46,13 @@ export interface HomeDeps {
   readonly ghIsHelper?: (cwd: string) => Promise<boolean>;
   readonly findClones?: (cwd: string) => Promise<readonly string[]>;
   readonly inspect?: (git: Git) => Promise<RepoState>;
+  readonly machine?: () => Promise<MachineDefault>;
 }
 
 export async function readHome(cwd: string, deps: HomeDeps = {}): Promise<HomeState> {
-  const [registry, ghIsHelper, clones] = await Promise.all([registryOf(deps), helperOf(cwd, deps), clonesOf(cwd, deps)]);
-  return { cwd: resolve(cwd), registry, ghIsHelper, clones };
+  const machine = deps.machine ? deps.machine() : readMachineDefault();
+  const [registry, ghIsHelper, defaults, clones] = await Promise.all([registryOf(deps), helperOf(cwd, deps), machine, clonesOf(cwd, deps)]);
+  return { cwd: resolve(cwd), registry, ghIsHelper, machine: defaults, clones };
 }
 
 /**
@@ -132,7 +140,7 @@ async function describeClone(dir: string, deps: HomeDeps): Promise<HomeClone | n
   const inspect = deps.inspect ?? inspectRepo;
   const repo = await inspect(snapshotOf(new Git(dir)));
   if (!repo.isRepo) return null;
-  return { path: resolve(dir), setUp: identityProblems(repo).length === 0 };
+  return { path: resolve(dir), setUp: identityProblems(repo).length === 0, owner: repo.owner, ownerHost: repo.owner ? repo.ownerProvider.id : null };
 }
 
 function isClone(clone: HomeClone | null): clone is HomeClone {

@@ -66,8 +66,22 @@ export function clonesNone(depth: number): string {
   return 'none below this folder (' + depth + ' levels)';
 }
 
-export function clonesSome(total: number, pending: number, ready: number): string {
-  return total + ' below this folder: ' + pending + ' not set up, ' + ready + ' set up';
+export function clonesSome(total: number, pending: number, ready: number, owned = 0): string {
+  const yours = owned > 0 ? ' (' + owned + ' owned by your accounts)' : '';
+  return total + ' below this folder: ' + pending + ' not set up' + yours + ', ' + ready + ' set up';
+}
+
+/**
+ * Who a clone repown hasn't pinned commits as, and whose that is: `undefined` when the
+ * registry couldn't be read, so a skipped check never reads as "not a recorded account".
+ */
+export function defaultLine(email: string, owner: string | null | undefined): string {
+  if (owner === undefined) return 'commits as ' + email;
+  return 'commits as ' + email + ' · ' + (owner ? owner + "'s" : 'not a recorded account');
+}
+
+export function shellLine(names: readonly string[]): string {
+  return names.join(', ') + ' set: the guard refuses pushes while ' + (names.length === 1 ? 'it is' : 'they are');
 }
 
 export function setupHint(pending: number, total: number): string {

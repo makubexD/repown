@@ -7,6 +7,8 @@ commands. How a release is cut: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-29
+
 ### Added
 - The start screen (bare `repown` outside a clone) can set up every clone your recorded
   accounts own in one pass: **Set up the clones your accounts own** shows the clones by
@@ -448,7 +450,8 @@ and cmd. `status`, `doctor` and the pre-push guard are faster on Windows.
   contract for scripts.
 - Runs on Node 20+ on Windows, macOS and Linux, with zero runtime dependencies.
 
-[Unreleased]: https://github.com/makubexD/repown/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/makubexD/repown/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/makubexD/repown/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/makubexD/repown/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/makubexD/repown/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/makubexD/repown/compare/v0.7.0...v0.7.1

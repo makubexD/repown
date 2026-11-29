@@ -84,9 +84,10 @@ only when you run them: `repown fix` removes gh's helper entries from your git c
 
 ### 1. Set up the machine
 
-**Once per machine.** `repown doctor` checks which program hands git your sign-in (the
-*credential helper*), then lists every account repown, GCM or gh knows. 🟢 Git
-Credential Manager (GCM) needs nothing more. 🔴 If gh has become the helper, run `repown fix`.
+**Once per machine, from any folder.** `repown doctor` checks which program hands git your
+sign-in (the *credential helper*), shows who a clone repown hasn't pinned commits as (the
+*machine default*), then lists every account repown, GCM or gh knows. 🟢 Git Credential
+Manager (GCM) needs nothing more. 🔴 If gh has become the helper, run `repown fix`.
 
 <details><summary>Show how</summary>
 
@@ -97,6 +98,13 @@ This machine
   helper         manager
   GCM            git-credential-manager
   gh active      octo-work
+
+Machine default (what a clone repown hasn't pinned commits as)
+  user.name      Octo Work
+  user.email     octo-work@example.invalid   (~/.gitconfig)
+  belongs to     no recorded account
+  useConfigOnly  off: a clone without its own email commits as the address above
+       to make an unpinned clone refuse to commit: git config --global user.useConfigOnly true
 
 Accounts
   octocat        (this clone)  git: not signed in yet (the first push signs in) · gh: not signed in
@@ -111,6 +119,21 @@ Accounts
 
 ready: each clone signs in as its own account through Git Credential Manager
 ```
+
+**Machine default** ([ADR-033](decisions/ADR-033-the-first-meet-says-where-you-are.md)): read
+from global, then system config, with included files followed; never written. It is what
+every clone without a pin of its own commits as, so a work address here reaches personal
+repositories until each is pinned.
+
+| Line | Means |
+| --- | --- |
+| `user.email  <address>   (<file>)` | the default address, and the file it comes from (an included file is named as itself) |
+| `user.email  none: a clone repown hasn't pinned has no address to commit with` | no default address; git refuses a commit in such a clone |
+| `belongs to  <login>` or `no recorded account` | the recorded account whose email it is (not shown when the registry can't be read) |
+| `useConfigOnly  off: …` | a clone without its own email commits as the default. The line under it prints the command that turns it on; repown never runs it |
+| `useConfigOnly  on: a clone without its own email can't commit` | git refuses instead, so nothing reaches the wrong account |
+| `includeIf  gitdir:~/work/ -> ~/.gitconfig-work` | a folder rule that sets config, often an identity, for clones under it |
+| `WARN  shell  GH_TOKEN is set: the guard refuses every push while it is` | one per variable the guard refuses (`GH_TOKEN`, `GITHUB_TOKEN`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_EMAIL`), by name only; it counts in the closing line's `· N warnings` |
 
 | Cell | Means |
 | --- | --- |
@@ -1347,7 +1370,8 @@ setting ([ADR-027](decisions/ADR-027-the-wizard-decorates-only-where-it-draws-co
 │
 │  Accounts   2 recorded: octo-work, octocat
 │  Helper     gh serves git's credentials: run repown fix
-│  Clones     3 below this folder: 2 not set up, 1 set up
+│  Default    commits as octo-work@example.invalid · octo-work's · useConfigOnly off
+│  Clones     3 below this folder: 2 not set up (1 owned by your accounts), 1 set up
 │
 ◆  What next?
 │  ● Set up a clone found here (2 not set up)
@@ -1369,7 +1393,8 @@ indented two spaces:
 ```
   Accounts   2 recorded: octo-work, octocat
   Helper     gh serves git's credentials: run repown fix
-  Clones     3 below this folder: 2 not set up, 1 set up
+  Default    commits as octo-work@example.invalid · octo-work's · useConfigOnly off
+  Clones     3 below this folder: 2 not set up (1 owned by your accounts), 1 set up
 What next?
   1) Set up a clone found here  -- 2 not set up
   2) Stop gh serving credentials  -- repown fix
@@ -1391,20 +1416,25 @@ indented two spaces.
 | `Accounts` | the file has entries repown cannot read | `1 recorded, 1 unreadable in <path>: run repown accounts list`, or, when nothing in it could be read, `1 unreadable in <path>: run repown accounts list`. The menu stays, without Remove an account (`accounts remove` won't rewrite a file it can't fully read) |
 | `Accounts` | the registry could not be read | `could not read` and that path. Never `none` |
 | `Helper` | gh's per-host helper entries, the ones `repown fix` removes, are present | `gh serves git's credentials: run repown fix` |
-| `Clones` | clones were found, up to 2 levels below | `3 below this folder: 2 not set up, 1 set up` |
-| `Clones` | none were found | `none below this folder (2 levels)` |
+| `Default` | always: who a clone repown hasn't pinned commits as ([card 1](#1-set-up-the-machine)) | `commits as <address> · <login>'s` or `· not a recorded account`, then `· useConfigOnly off` when it is off; with no address, `none set: a clone repown hasn't pinned has no address to commit with` |
+| `Shell` | a variable the guard refuses is set in this shell | `GH_TOKEN set: the guard refuses pushes while it is` (names only, never values) |
+| `Clones` | clones were found, up to 3 levels below | `3 below this folder: 2 not set up (1 owned by your accounts), 1 set up`: *owned* means the push URL's owner is a recorded account, so it is one you'd pin. The part in brackets is left out when none is |
+| `Clones` | none were found | `none below this folder (3 levels)` |
 
 A control character in an account name, or in the folder in the title, is shown as an
 escape, the same way a clone's name is. Set up means the clone already has its own
 identity, and a pinned account where pushes need one. The Helper line, and **Stop gh
 serving credentials**, appear only when those entries are present.
 
-**Discovery** looks 2 levels down. It skips dot-directories, `node_modules`, and on
+**Discovery** looks 3 levels down, as `repown scan` does by default
+([ADR-033](decisions/ADR-033-the-first-meet-says-where-you-are.md); it was 2, which missed
+clones kept as `<group>/<subgroup>/<repo>`). Reading costs about 0.1 s per clone found on
+Windows (59 clones: about 6 s), while `Reading this folder` shows. It skips dot-directories, `node_modules`, and on
 Windows `AppData`. A folder it cannot list is skipped with no message. A directory
 whose `.git` git refuses is not listed. The start screen searches inside it with the
 levels still left, at any depth, not only in this folder. When no levels are left, it
 stops. In a bare repository the start screen does not search for clones, and the
-clones line is `none below this folder (2 levels)`. `repown scan`
+clones line is `none below this folder (3 levels)`. `repown scan`
 still warns `could not read <path> -- not scanned`, and its own walk is unchanged.
 
 **No clones found.** The menu has no **Set up a clone found here**. The summary and the
@@ -1416,7 +1446,8 @@ note are inside the frame:
 ◇  Reading this folder
 │
 │  Accounts   none recorded
-│  Clones     none below this folder (2 levels)
+│  Default    commits as octocat@example.invalid · not a recorded account · useConfigOnly off
+│  Clones     none below this folder (3 levels)
 │
 ▲  cd into a clone (or git clone one), then run repown
 │
@@ -1434,7 +1465,8 @@ line between them:
 
 ```
   Accounts   none recorded
-  Clones     none below this folder (2 levels)
+  Default    commits as octocat@example.invalid · not a recorded account · useConfigOnly off
+  Clones     none below this folder (3 levels)
   cd into a clone (or git clone one), then run repown
 ```
 

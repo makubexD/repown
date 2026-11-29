@@ -101,7 +101,9 @@ repown                 # in a terminal: starts the guided setup of this clone
 > the guard checks every push; and `repown doctor --online` checks the sign-in. You need
 > only `repown doctor` once and `repown` in each clone.
 
-1. **`repown doctor`, once per machine.** It ends with a verdict:
+1. **`repown doctor`, once per machine, from any folder.** It shows who a clone repown
+   hasn't pinned commits as (your global identity, and whose account that is), then ends
+   with a verdict:
    - 🟢 `ready: each clone signs in as its own account through Git Credential Manager`
    - 🟢 `ready · no accounts stored yet: the first push signs in once`
    - 🔴 `1 problem: gh answers git's sign-in requests: run repown fix`
@@ -256,8 +258,9 @@ then commit and push.
 | stdout redirected (stdin and stderr still terminals) | Status inside a clone. The top help outside a clone, exit 0 |
 | No terminal (stdin or stderr is not one) | Status. Exit 1 outside a clone |
 
-The start screen lists the accounts on this machine and the clones it found, then offers
-the next command. The summary is in the frame. Picking a command closes the frame with
+The start screen lists the accounts on this machine, who a clone repown hasn't pinned
+commits as, and the clones it found up to 3 levels down (counting those your accounts own),
+then offers the next command. The summary is in the frame. Picking a command closes the frame with
 that command (Record an account first asks the login, host, name and email in it; Remove
 an account asks which, then to confirm). Nothing changes until you pick one. After
 recording or removing an account, checking the machine or stopping gh, it comes back with

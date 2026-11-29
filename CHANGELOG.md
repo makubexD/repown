@@ -7,6 +7,20 @@ commands. How a release is cut: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+- `repown doctor` shows the machine default: who a clone repown hasn't pinned commits as
+  (your global `user.name` and `user.email`, the file the email comes from, and which
+  recorded account it belongs to), whether `user.useConfigOnly` is on, and any `includeIf`
+  folder rules. A variable the guard refuses (`GH_TOKEN`, `GITHUB_TOKEN`,
+  `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_EMAIL`) set in your shell is a warning. Nothing is
+  changed: the `useConfigOnly` command is printed, never run.
+- The start screen (bare `repown` outside a clone) shows the same default in a `Default`
+  row, a `Shell` row when such a variable is set, and counts the clones not set up that one
+  of your recorded accounts owns.
+
+### Changed
+- The start screen looks for clones 3 levels down, as `repown scan` does, instead of 2.
+
 ## [0.7.1] - 2026-11-29
 
 ### Added

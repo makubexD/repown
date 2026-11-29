@@ -105,6 +105,10 @@ Windows and macOS, so watch path separators, `.exe`, `process.platform` and line
 - `src/core/blockers.ts` holds what stops the next push, read once and shared by `repown
   status`, setup's review and settled screen, and setup's closing line (ADR-026). Setup's last
   step (the online sign-in check) runs only when nothing there blocks.
+- `src/core/machine-default.ts` reads who a clone repown hasn't pinned commits as (global,
+  then system, includes followed; never local), `useConfigOnly`, `includeIf` rules and the
+  variables the guard refuses (`hostileSet`, names only). doctor and the start screen show it;
+  nothing writes it, and global config is never written (ADR-033).
 - `src/core/reauthor.ts` is the only code that rewrites history: it fetches the destination
   first, rewrites only what no remote has, writes a `refs/repown/backup/…` ref first, and
   never pushes (ADR-026).

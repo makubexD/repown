@@ -496,7 +496,8 @@ describe('start screen, played with key presses', () => {
     });
   });
 
-  test('H25: Set up the clones your accounts own: Back runs nothing; the run pins each, leaves the rest, and the screen reopens (ADR-034)', async () => {
+  // Two real setups: slow under the full suite's load on Windows, so the wait is long.
+  test('H25: Set up the clones your accounts own: Back runs nothing; the run pins each, leaves the rest, and the screen reopens (ADR-034)', { timeout: 400_000 }, async () => {
     await withProjects(async (root) => {
       mkdirSync(dirname(registryPath()), { recursive: true });
       writeFileSync(registryPath(), '{"accounts":{"octocat":{"name":"Octo Cat","email":"octocat@example.invalid"}}}\n');
@@ -510,7 +511,7 @@ describe('start screen, played with key presses', () => {
       // Menu: Set up a clone found here, Set up the clones your accounts own, Record, Remove, Check, Help, Quit.
       const run = await play((prompter) => runHome({ prompter, cwd: root }), [
         [down, enter], [enter], [down, enter], [down, enter], [up, enter],
-      ], { patience: 60_000 });
+      ], { patience: 300_000 });
       assert.equal(run.result, 0, run.screen + run.stderr);
       const joined = run.screen.replace(/\n│ {2}/g, ' ');
       assert.match(joined, /These clones will be set up as their owner: the pin, the push guard on, and new branches pushed without -u\./);

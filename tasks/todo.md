@@ -1,6 +1,6 @@
 # Docs deep pass: tasks
 
-Status: task 3 done; next task 4.
+Status: task 7 done; next task 8 (review).
 
 - [x] 0. Plan: SPEC.md and this file
 - [x] 1. Fix: Done on a settled clone asks the sign-in only with nothing blocking (test first)
@@ -12,6 +12,6 @@ Status: task 3 done; next task 4.
 - [x] 4. HOW-IT-WORKS: cards 1, 5, 13, Find your case, glossary, duplicates to links
 - [x] 5. TROUBLESHOOTING.md; README and FAQ link to it
 - [x] 6. README, FAQ, CONFIGURATION, SECURITY fixes and new entries
-- [ ] 7. ADR index, CONTRIBUTING, RELEASING, CLAUDE.md, CHANGELOG
+- [x] 7. ADR index, CONTRIBUTING, RELEASING, CLAUDE.md, CHANGELOG
 - [ ] 8. Review: an independent pass over the doc diff against the code
 - [ ] 9. Close-out: remove SPEC.md and this file

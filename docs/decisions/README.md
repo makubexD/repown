@@ -9,45 +9,50 @@ says so.
 account, host or sign-in method, can be returned to without switching anything. The
 name was free on npm, and is now this package.
 
-| ADR | Decision |
-| --- | --- |
-| [001](ADR-001-credential-manager-not-gh.md) | Git credentials come from the credential manager; gh is for the CLI |
-| [002](ADR-002-guard-checks-commits.md) | The guard checks commits, not configuration |
-| [003](ADR-003-hook-calls-installed-cli.md) | The hook calls the installed CLI, and refuses when it cannot |
-| [004](ADR-004-destination-owner.md) | The destination owner is checked, and organisations are listed explicitly |
-| [005](ADR-005-guard-opt-in-per-clone.md) | The guard is opt-in per clone, and suits single-author repositories |
-| [006](ADR-006-mirror-exemption.md) | The mirror exemption is opt-in, and narrower than skipping the branch |
-| [007](ADR-007-no-profile-store.md) | No profile store; a per-machine account registry instead |
-| [008](ADR-008-no-identifiers-in-repos.md) | No names or addresses live in any repository |
-| [009](ADR-009-hosts-claim-only-measured.md) | Hosts are a strategy, and claim only what was measured |
-| [010](ADR-010-typescript-on-node.md) | Strip-only TypeScript on Node, with zero runtime dependencies (that line superseded by 016) |
-| [011](ADR-011-refuse-vs-warn.md) | The guard refuses only what's irreversible; the rest is a warning |
-| [012](ADR-012-hook-ownership.md) | Which pre-push hooks count as repown's, and where they are |
-| [013](ADR-013-deliberately-not-done.md) | Deliberately not done |
-| [014](ADR-014-json-for-scripts.md) | `--format json` is the contract for scripts; text is for people |
-| [015](ADR-015-releases-from-tags.md) | Releases are tag-driven and published from CI by trusted publishing |
-| [016](ADR-016-clack-for-the-setup-wizard.md) | One optional runtime dependency, @clack/prompts, for the setup wizard |
-| [017](ADR-017-setup-suggests-detected-accounts.md) | Setup suggests the accounts it can see, never the machine default |
-| [018](ADR-018-bare-repown-guides-new-clones.md) | Bare repown guides a clone that isn't set up; scripts still get status |
-| [019](ADR-019-repown-signs-accounts-in-to-gh.md) | repown can sign an account in to gh; the terminal is handed over, never read |
-| [020](ADR-020-setup-leaves-clone-ready.md) | Setup leaves the clone ready to work, in one of two modes |
-| [021](ADR-021-bare-repown-always-opens-setup.md) | Bare repown always opens setup in a terminal; scripts still get status |
-| [022](ADR-022-set-up-clone-opens-on-settled-screen.md) | A settled clone opens on the already-set-up screen; a no-op pin is left out |
-| [023](ADR-023-status-and-doctor-say-what-matters-first.md) | Status and doctor say what matters first |
-| [024](ADR-024-bare-repown-outside-a-clone-opens-a-start-screen.md) | Bare repown outside a clone opens a start screen; help only when output is redirected |
-| [025](ADR-025-unpushed-advice-behind-an-unknown-destination.md) | Unpushed-commit advice is conditional where no tracking ref reaches |
-| [026](ADR-026-setup-says-what-blocks-the-next-push.md) | Setup says what blocks the next push, and says done only without it; `repown reauthor` rewrites unpushed commits by another address, when asked |
-| [027](ADR-027-the-wizard-decorates-only-where-it-draws-colour.md) | The wizard decorates only where it draws colour; output without colour is unchanged |
-| [028](ADR-028-the-start-screen-returns-after-a-machine-action.md) | The start screen returns to its menu after a machine-level action, and asks a new account in its frame; an unknown login is named, never refused |
-| [029](ADR-029-read-only-commands-read-config-once-per-scope.md) | Read-only commands read git config once per scope |
-| [030](ADR-030-config-reads-follow-include-path.md) | Config reads follow include.path, and `repown fix` edits the file that holds gh's entries |
-| [031](ADR-031-doctor-online-asks-origin-with-a-dry-run-push.md) | `repown doctor --online` asks origin with a dry-run push, and prints the fix for what it answers |
-| [032](ADR-032-repown-guides-the-sign-in-until-origin-accepts.md) | repown guides the sign-in until origin accepts it: doctor --online offers each repair and checks again, and setup ends with the check |
+Each title below summarises its ADR and may say more than the ADR's own heading. **Changed
+by** lists the later ADRs that supersede or amend part of it, as its Status line says; dated
+notes an ADR adds to itself are listed only there.
+
+| ADR | Decision | Changed by |
+| --- | --- | --- |
+| [001](ADR-001-credential-manager-not-gh.md) | Git credentials come from the credential manager; gh is for the CLI | |
+| [002](ADR-002-guard-checks-commits.md) | The guard checks commits, not configuration | |
+| [003](ADR-003-hook-calls-installed-cli.md) | The hook calls the installed CLI, and refuses when it cannot | |
+| [004](ADR-004-destination-owner.md) | The destination owner is checked, and organisations are listed explicitly | |
+| [005](ADR-005-guard-opt-in-per-clone.md) | The guard is opt-in per clone, and suits single-author repositories | |
+| [006](ADR-006-mirror-exemption.md) | The mirror exemption is opt-in, and narrower than skipping the branch | |
+| [007](ADR-007-no-profile-store.md) | No profile store; a per-machine account registry instead | |
+| [008](ADR-008-no-identifiers-in-repos.md) | No names or addresses live in any repository | |
+| [009](ADR-009-hosts-claim-only-measured.md) | Hosts are a strategy, and claim only what was measured | |
+| [010](ADR-010-typescript-on-node.md) | Strip-only TypeScript on Node, with zero runtime dependencies | [016](ADR-016-clack-for-the-setup-wizard.md) |
+| [011](ADR-011-refuse-vs-warn.md) | The guard refuses only what's irreversible; the rest is a warning | [023](ADR-023-status-and-doctor-say-what-matters-first.md), [026](ADR-026-setup-says-what-blocks-the-next-push.md) |
+| [012](ADR-012-hook-ownership.md) | Which pre-push hooks count as repown's, and where they are | |
+| [013](ADR-013-deliberately-not-done.md) | Deliberately not done | [026](ADR-026-setup-says-what-blocks-the-next-push.md), [031](ADR-031-doctor-online-asks-origin-with-a-dry-run-push.md) |
+| [014](ADR-014-json-for-scripts.md) | `--format json` is the contract for scripts; text is for people | |
+| [015](ADR-015-releases-from-tags.md) | Releases are tag-driven and published from CI by trusted publishing | |
+| [016](ADR-016-clack-for-the-setup-wizard.md) | One optional runtime dependency, @clack/prompts, for the setup wizard | |
+| [017](ADR-017-setup-suggests-detected-accounts.md) | Setup suggests the accounts it can see, never the machine default | |
+| [018](ADR-018-bare-repown-guides-new-clones.md) | Bare repown guides a clone that isn't set up; scripts still get status | [021](ADR-021-bare-repown-always-opens-setup.md), [024](ADR-024-bare-repown-outside-a-clone-opens-a-start-screen.md) |
+| [019](ADR-019-repown-signs-accounts-in-to-gh.md) | repown can sign an account in to gh; the terminal is handed over, never read | |
+| [020](ADR-020-setup-leaves-clone-ready.md) | Setup leaves the clone ready to work, in one of two modes | [022](ADR-022-set-up-clone-opens-on-settled-screen.md), [025](ADR-025-unpushed-advice-behind-an-unknown-destination.md), [026](ADR-026-setup-says-what-blocks-the-next-push.md) |
+| [021](ADR-021-bare-repown-always-opens-setup.md) | Bare repown always opens setup in a terminal; scripts still get status | [023](ADR-023-status-and-doctor-say-what-matters-first.md), [024](ADR-024-bare-repown-outside-a-clone-opens-a-start-screen.md) |
+| [022](ADR-022-set-up-clone-opens-on-settled-screen.md) | A settled clone opens on the already-set-up screen; a no-op pin is left out | [026](ADR-026-setup-says-what-blocks-the-next-push.md) |
+| [023](ADR-023-status-and-doctor-say-what-matters-first.md) | Status and doctor say what matters first | [026](ADR-026-setup-says-what-blocks-the-next-push.md) |
+| [024](ADR-024-bare-repown-outside-a-clone-opens-a-start-screen.md) | Bare repown outside a clone opens a start screen; help only when output is redirected | [028](ADR-028-the-start-screen-returns-after-a-machine-action.md) |
+| [025](ADR-025-unpushed-advice-behind-an-unknown-destination.md) | Unpushed-commit advice is conditional where no tracking ref reaches | |
+| [026](ADR-026-setup-says-what-blocks-the-next-push.md) | Setup says what blocks the next push, and says done only without it; `repown reauthor` rewrites unpushed commits by another address, when asked | |
+| [027](ADR-027-the-wizard-decorates-only-where-it-draws-colour.md) | The wizard decorates only where it draws colour; output without colour is unchanged | |
+| [028](ADR-028-the-start-screen-returns-after-a-machine-action.md) | The start screen returns to its menu after a machine-level action, and asks a new account in its frame; an unknown login is named, never refused | |
+| [029](ADR-029-read-only-commands-read-config-once-per-scope.md) | Read-only commands read git config once per scope | [030](ADR-030-config-reads-follow-include-path.md) |
+| [030](ADR-030-config-reads-follow-include-path.md) | Config reads follow include.path, and `repown fix` edits the file that holds gh's entries | |
+| [031](ADR-031-doctor-online-asks-origin-with-a-dry-run-push.md) | `repown doctor --online` asks origin with a dry-run push, and prints the fix for what it answers | [032](ADR-032-repown-guides-the-sign-in-until-origin-accepts.md) |
+| [032](ADR-032-repown-guides-the-sign-in-until-origin-accepts.md) | repown guides the sign-in until origin accepts it: doctor --online offers each repair and checks again, and setup ends with the check | |
 
 **Adding one:** create the next number, using the same sections: Status, Context,
 Decision, Alternatives considered, Consequences. Cite it as `ADR-0NN`. Never delete or
 rewrite an accepted ADR. To reverse one, write a new ADR and mark the old one
-`Superseded by ADR-0NN`.
+`Superseded by ADR-0NN`, and add the new number to its **Changed by** cell. A case the
+new ADR leaves unmeasured also goes into [Residual risks](#residual-risks).
 
 ## Residual risks
 
@@ -64,11 +69,22 @@ rewrite an accepted ADR. To reverse one, write a new ADR and mark the old one
   them. `repown status` notes when that account is different; a query it could not
   run stays a warning. Nothing can enforce it
   ([ADR-023](ADR-023-status-and-doctor-say-what-matters-first.md)).
-- **Commits already made with the wrong author** must be rewritten by hand.
+- **Commits already made with the wrong author** can't be fixed once pushed. Unpushed ones
+  can be rewritten with `repown reauthor`, which rewrites only what no remote has
+  ([ADR-026](ADR-026-setup-says-what-blocks-the-next-push.md)).
 - **Hosts with no provider don't get credential pinning,** and `repown` says so.
-- **SSO authorization can't be seen in advance.** A credential that's valid but not
-  SSO-authorized for an organisation looks fine until a push or fetch against that
-  organisation fails ([ADR-013](ADR-013-deliberately-not-done.md)).
+- **SSO authorization isn't seen in advance.** A credential that's valid but not
+  SSO-authorized for an organisation looks fine to `repown` and `repown doctor`. `repown
+  doctor --online`, and setup's last step, check it when asked
+  ([ADR-013](ADR-013-deliberately-not-done.md),
+  [ADR-031](ADR-031-doctor-online-asks-origin-with-a-dry-run-push.md),
+  [ADR-032](ADR-032-repown-guides-the-sign-in-until-origin-accepts.md)).
+- **The online check has cases nobody measured**
+  ([ADR-032](ADR-032-repown-guides-the-sign-in-until-origin-accepts.md)): SAML SSO end to
+  end; a fine-grained token without write access and an OAuth app not authorised for SSO
+  (each reported as a WARN with git's reason and exit `3`, never a pass); opening a URL
+  without a shell, so the SSO link is printed, never opened; and GCM's forced
+  `github login`, measured only on Windows (GCM 2.6.1).
 - **Submodules are separate clones.** Unless each one is pinned and guarded,
   `git push --recurse-submodules` (or `push.recurseSubmodules`) publishes its commits unchecked while the
   superproject's guard reads `on`. `repown` warns when a clone has submodules.

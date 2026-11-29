@@ -7,6 +7,21 @@ commands. How a release is cut: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+- `docs/TROUBLESHOOTING.md` lists every message repown and git print, with its fix.
+
+### Changed
+- `repown use`, when no credential is stored yet, points at `repown doctor --online` to
+  check the sign-in (it pointed at `repown doctor`, which can't check it).
+
+### Fixed
+- Done on an already set-up clone offered the online sign-in check even when something
+  would stop the next push. It now says `sign-in not checked online: the next push will
+  fail: …` instead, as after a run.
+- Where the push URL names the user, a rejected or missing sign-in suggested a Git
+  Credential Manager sign-in as that user. It now says the URL names that user, and to
+  remove it.
+
 ## [0.7.0] - 2026-11-28
 
 ### Added
@@ -278,9 +293,17 @@ and cmd. `status`, `doctor` and the pre-push guard are faster on Windows.
   remote, they say so, say how to fetch and count again where there is a remote to fetch,
   and offer the rebase only for when the destination has none of those commits. The URL
   is never printed (ADR-025).
-- `repown setup` no longer says `done` when the next push would fail. It names what is in the way, first among the review's notes, on the already-set-up screen, and in its closing line (`set up for <account>; the next push will fail: …`): commits the guard will refuse, a sign-in in the push URL, identity or token variables, `author.email` in config, a destination owner, a diverged branch, a missing upstream, a detached HEAD (ADR-026).
-- With the guard off, setup and status still name commits by another address, a destination owner and `GH_TOKEN`, but as a warning (`the guard is off, so …`): they no longer stop `done` or `ready` (ADR-026).
-- `repown status` no longer says `ready` when the next push would fail. It prints what is in the way first among its warnings (`WARN push`), and ends `the next push will fail: …`; the exit code is unchanged (ADR-026).
+- `repown setup` no longer says `done` when the next push would fail. It names what is in
+  the way, first among the review's notes, on the already-set-up screen, and in its closing
+  line (`set up for <account>; the next push will fail: …`): commits the guard will refuse,
+  a sign-in in the push URL, identity or token variables, `author.email` in config, a
+  destination owner, a diverged branch, a missing upstream, a detached HEAD (ADR-026).
+- With the guard off, setup and status still name commits by another address, a
+  destination owner and `GH_TOKEN`, but as a warning (`the guard is off, so …`): they no
+  longer stop `done` or `ready` (ADR-026).
+- `repown status` no longer says `ready` when the next push would fail. It prints what is
+  in the way first among its warnings (`WARN push`), and ends `the next push will fail: …`;
+  the exit code is unchanged (ADR-026).
 - The re-author advice says `or pin that address` only when one address made them all.
 - The suggested `git rebase` starts at the parent of the oldest commit by another address,
   not the oldest unpushed one, so your own commits before it are never rewritten.

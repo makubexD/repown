@@ -40,7 +40,7 @@ See [SPEC.md](../SPEC.md).
       still commit as my work address").
 - [x] 9. The start screen's `Default` row points at `repown doctor` (H30).
       Docs: HOW-IT-WORKS start screen card.
-- [ ] 10. ADR-036 finished; the ADR index; Residual risks for any form left unmeasured;
+- [x] 10. ADR-036 finished; the ADR index; Residual risks for any form left unmeasured;
       CHANGELOG.
 
 ## Part D: the unmeasured sign-in cases

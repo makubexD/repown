@@ -112,6 +112,14 @@ Windows and macOS, so watch path separators, `.exe`, `process.platform` and line
   `useConfigOnly`, `includeIf` rules, `EMAIL`, and the variables the guard refuses
   (`hostileSet`, names only). doctor and the start screen show it;
   nothing writes it, and global config is never written (ADR-033).
+- `src/core/new-clones.ts` asks git who a new clone of each recorded github.com account's
+  repository commits as (ADR-036): `Git.emailWithRemote`, one read-only
+  `git -c remote.<name>.url=<url> config --get user.email` per URL form, from
+  `outsideAnyRepository` (the same fresh folder the machine default is read from). git
+  applies its `includeIf "hasconfig:remote.*.url:…"` rules to that remote, so repown never
+  copies git's pattern matching. Only `repown doctor` calls it; the start screen's pointer
+  under `Default` starts no process. The rule doctor prints is text to paste, never a
+  command (no quoting of `*` is safe in every shell) and never run.
 - `src/core/reauthor.ts` is the only code that rewrites history: it fetches the destination
   first, rewrites only what no remote has, writes a `refs/repown/backup/…` ref first, and
   never pushes (ADR-026).
@@ -186,6 +194,9 @@ Windows and macOS, so watch path separators, `.exe`, `process.platform` and line
   the login question, the signed-in note H20, Remove an account H21) and the setup lead inside
   the frame (F5, F6, F8). Add a scenario
   when a screen changes.
+- `test/new-clones.test.ts` follows the advice doctor prints in a sandbox (its own `HOME`,
+  since the rule's path is `~/…`) and checks a fresh clone's first commit, on every OS CI
+  runs; add a case when a URL form or the printed text changes (ADR-036).
 - `test/home.test.ts` covers the start screen's read, summary lines, menu, and discovery
   (a refused `.git` at any depth, a bare repository that is not walked).
 - `test/format.test.ts` checks `displayPath` and which streams are coloured. `noted` is

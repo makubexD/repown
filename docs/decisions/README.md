@@ -48,6 +48,7 @@ notes an ADR adds to itself are listed only there.
 | [031](ADR-031-doctor-online-asks-origin-with-a-dry-run-push.md) | `repown doctor --online` asks origin with a dry-run push, and prints the fix for what it answers | [032](ADR-032-repown-guides-the-sign-in-until-origin-accepts.md) |
 | [032](ADR-032-repown-guides-the-sign-in-until-origin-accepts.md) | repown guides the sign-in until origin accepts it: doctor --online offers each repair and checks again, and setup ends with the check | |
 | [033](ADR-033-the-first-meet-says-where-you-are.md) | The first meet says where you are: doctor and the start screen show the machine default, the start screen which clones are yours, 3 levels down | |
+| [034](ADR-034-the-start-screen-sets-up-owned-clones-in-one-pass.md) | The start screen sets up the clones your accounts own in one pass, after one review | |
 
 **Adding one:** create the next number, using the same sections: Status, Context,
 Decision, Alternatives considered, Consequences. Cite it as `ADR-0NN`. Never delete or

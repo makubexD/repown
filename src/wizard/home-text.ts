@@ -8,8 +8,8 @@ export const WHICH_CLONE = 'Which clone?';
 export const SETUP_CLONE = 'Set up a clone found here';
 export const BATCH_SETUP = 'Set up the clones your accounts own';
 export const BATCH_SURE = 'Set them up?';
-export const BATCH_INTRO = 'These clones will be set up as their owner: the pin, and the push guard on.';
-export const BATCH_EACH = 'Each runs: repown setup <account> --guard --no-input';
+export const BATCH_INTRO = 'These clones will be set up as their owner: the pin, the push guard on, and new branches pushed without -u.';
+export const BATCH_EACH = 'Each runs: repown setup <account> --guard --auto-upstream --no-input';
 
 export function batchHint(count: number): string {
   return count + (count === 1 ? ' clone' : ' clones') + ', as their owner';

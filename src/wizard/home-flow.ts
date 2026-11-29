@@ -95,7 +95,7 @@ function accountBlock(cwd: string, account: string, entries: readonly OwnedClone
 
 /** Setup's own command for one clone: `--` before the account, so a dash-led login stays one. */
 export function batchArgv(entry: OwnedClone): string[] {
-  return ['setup', '--guard', '--no-input', '--cwd=' + entry.path, '--', entry.account];
+  return ['setup', '--guard', '--auto-upstream', '--no-input', '--cwd=' + entry.path, '--', entry.account];
 }
 
 export interface BatchResult {

@@ -7,6 +7,12 @@ commands. How a release is cut: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+- The start screen (bare `repown` outside a clone) can set up every clone your recorded
+  accounts own in one pass: **Set up the clones your accounts own** shows the clones by
+  account, asks once, then runs `repown setup <account> --guard --auto-upstream --no-input`
+  in each and ends with a summary that names each clone still in the way of its next push.
+
 ## [0.8.1] - 2026-11-29
 
 ### Added

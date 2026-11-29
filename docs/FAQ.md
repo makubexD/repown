@@ -67,8 +67,9 @@ accounts here, the clones found below, and the next command to run
 **Many existing clones?** `repown scan <dir>` lists every clone below it with its owner,
 identity and guard. Then, in each: `repown setup <account> --guard --no-input`
 ([scripts and CI](CONFIGURATION.md#scripts-and-ci)). Or run `repown` outside a clone: the
-start screen lists the clones up to 3 levels below and sets up the one you pick (run it
-again for the next).
+start screen lists the clones up to 3 levels below, and **Set up the clones your accounts
+own** sets up every one whose owner is a recorded account, after one review
+([card 14](HOW-IT-WORKS.md#14-outside-a-clone)). Others you set up one at a time.
 
 **Choosing an SSH key per clone?** Set it in the clone:
 `git config --local core.sshCommand "ssh -i ~/.ssh/id_work"`. git then signs in with that

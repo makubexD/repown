@@ -146,7 +146,9 @@ Windows and macOS, so watch path separators, `.exe`, `process.platform` and line
   Record an account first refuses an account list it couldn't save (`writeProblem`,
   `registry.ts`), then asks setup's own new-account steps (`loginStep`, `profileSteps` in
   `setup-flow.ts`) through the engine's `runFlow`, then runs `accounts add` with every
-  answer as a flag; never a second copy of those questions. Once fix, doctor,
+  answer as a flag; never a second copy of those questions. Set up the clones your accounts
+  own (ADR-034) runs setup's own `run()` in each owned clone (`batchArgv` in `home-flow.ts`),
+  then reads each one's first blocker through setup-run's `firstBlocking`. Once fix, doctor,
   `accounts add` or `accounts remove` has run, failed or not, the screen opens again and re-reads (ADR-028); setup, help and Quit end it.
 - `repown doctor --online` (`src/commands/doctor-online.ts`) is repown's only sign-in check over the network:
   one `git push --dry-run --no-verify` to the remote a plain push uses (`Git.signInProbe`), its

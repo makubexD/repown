@@ -496,6 +496,39 @@ describe('start screen, played with key presses', () => {
     });
   });
 
+  test('H25: Set up the clones your accounts own: Back runs nothing; the run pins each, leaves the rest, and the screen reopens (ADR-034)', async () => {
+    await withProjects(async (root) => {
+      mkdirSync(dirname(registryPath()), { recursive: true });
+      writeFileSync(registryPath(), '{"accounts":{"octocat":{"name":"Octo Cat","email":"octocat@example.invalid"}}}\n');
+      const mine = ['alpha', 'beta'].map((name) => {
+        const dir = cloneAt(root, name);
+        execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/octocat/' + name + '.git'], { cwd: dir });
+        return dir;
+      });
+      const theirs = cloneAt(root, 'theirs');
+      execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/octo-org/theirs.git'], { cwd: theirs });
+      // Menu: Set up a clone found here, Set up the clones your accounts own, Record, Remove, Check, Help, Quit.
+      const run = await play((prompter) => runHome({ prompter, cwd: root }), [
+        [down, enter], [enter], [down, enter], [down, enter], [up, enter],
+      ], { patience: 60_000 });
+      assert.equal(run.result, 0, run.screen + run.stderr);
+      const joined = run.screen.replace(/\n│ {2}/g, ' ');
+      assert.match(joined, /These clones will be set up as their owner: the pin, the push guard on, and new branches pushed without -u\./);
+      assert.match(run.screen, /octocat \(2\)/);
+      assert.match(joined, /Not included: 1 owned by someone else, on another host, or with no remote\./);
+      assert.match(run.stderr, /set up 2 clones: 2 ready/);
+      for (const dir of mine) {
+        assert.equal(execFileSync('git', ['config', '--local', 'repown.account'], { cwd: dir, encoding: 'utf8' }).trim(), 'octocat');
+        assert.ok(existsSync(join(dir, '.git', 'hooks', 'pre-push')), dir);
+      }
+      assert.throws(() => execFileSync('git', ['config', '--local', 'repown.account'], { cwd: theirs, stdio: 'pipe' }), 'the clone someone else owns is left alone');
+      const frames = run.screen.split('repown · not a clone:');
+      assert.equal(frames.length, 3, run.screen);
+      assert.match(frames[2]!, /Clones {5}3 below this folder: 1 not set up, 2 set up/);
+      assert.doesNotMatch(frames[2]!, /Set up the clones your accounts own/);
+    });
+  });
+
   test('F2: no empty line between the summary and What next?', async () => {
     await withProjects(async (root) => {
       cloneAt(root, 'need');

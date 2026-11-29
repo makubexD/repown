@@ -15,12 +15,12 @@ screen ends, run `repown` again. Phase 2 turns the count into one action with on
       code/alpha
       code/beta
       …
-  Each runs: repown setup <account> --guard --no-input
+  Each runs: repown setup <account> --guard --auto-upstream --no-input
   Clones owned by someone else, or with no remote: set each up on its own.
   ```
   then `Set them up?` with Back first (Enter twice runs nothing), then `Set up 13 clones`.
 - **Run**: for each clone, in path order, setup's own `run()` with
-  `setup <account> --guard --no-input --cwd=<path>`; its output is its own. Nothing is
+  `setup <account> --guard --auto-upstream --no-input --cwd=<path>` (Recommended's answers that need nobody); its output is its own. Nothing is
   re-authored, fetched or re-pointed (those stay per-clone decisions, ADR-026), and no network
   sign-in check runs (setup's last step is never asked under `--no-input`, ADR-032).
 - **Summary** after the last one, then the start screen opens again (ADR-028), read afresh:

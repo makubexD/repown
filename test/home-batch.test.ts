@@ -59,12 +59,12 @@ describe('the menu item', () => {
 describe('batchReview', () => {
   test('what will happen, by account, the command, and what is left out', () => {
     assert.deepEqual(batchReview(MIXED), [
-      'These clones will be set up as their owner: the pin, and the push guard on.',
+      'These clones will be set up as their owner: the pin, the push guard on, and new branches pushed without -u.',
       '  octo-work (1)',
       '    alpha',
       '  OctoCat (1)',
       '    zeta',
-      'Each runs: repown setup <account> --guard --no-input',
+      'Each runs: repown setup <account> --guard --auto-upstream --no-input',
       'Not included: 3 owned by someone else, on another host, or with no remote. Set each up on its own.',
     ]);
   });
@@ -80,7 +80,7 @@ describe('batchReview', () => {
 describe('batchArgv', () => {
   test("setup's own flags, the clone by --cwd, and -- before the account", () => {
     const argv = batchArgv({ path: join(CWD, 'alpha'), account: '-odd' });
-    assert.deepEqual(argv, ['setup', '--guard', '--no-input', '--cwd=' + join(CWD, 'alpha'), '--', '-odd']);
+    assert.deepEqual(argv, ['setup', '--guard', '--auto-upstream', '--no-input', '--cwd=' + join(CWD, 'alpha'), '--', '-odd']);
     const parsed = parseArgs(argv.slice(1), specFor(setupCommand));
     assert.ok(parsed.ok);
     assert.deepEqual(parsed.value.positional, ['-odd']);

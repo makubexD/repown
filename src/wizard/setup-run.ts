@@ -487,7 +487,7 @@ function closing({ account, found }: RunEnd, online: SignInOutcome | null): void
 }
 
 /** What stops the next push of a settled clone, read now; none without a pinned account. */
-async function firstBlocking(git: Git): Promise<Blocker | undefined> {
+export async function firstBlocking(git: Git): Promise<Blocker | undefined> {
   const account = await git.getConfig('repown.account', 'local');
   return account ? (await blockersNow(git, account)).find((blocker) => blocker.blocks) : undefined;
 }

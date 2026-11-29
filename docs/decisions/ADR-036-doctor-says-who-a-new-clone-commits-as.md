@@ -112,7 +112,7 @@ hand (the test suite runs the printed rule there in CI); hosts other than github
 | Alternative | Why not |
 | --- | --- |
 | Write the rule for the user | Global config is never written (ADR-017): it reaches every repository at once. |
-| A `repown clone` command (clone, then setup) | Closes the same window with no global config, but only when the user remembers to use it. Its own decision if wanted. |
+| A new command that clones, then runs setup | Closes the same window with no global config, but only when the user remembers to use it. Its own decision if wanted. |
 | Read the `includeIf` rules and work out what they match | That copies git's pattern matching. Asking git costs one spawn per form and can't disagree with it. |
 | One rule with both owner cases (`[Oo]cto[Cc]at`) | Measured to work, but unreadable for a long login. The rule is printed as the account is recorded; a URL written in another case shows as the default in the row only if cloned that way. |
 | `gitdir:` rules (a folder per account) | Already listed in the section. They depend on where the user clones, which repown can't choose; `hasconfig` follows the repository. |

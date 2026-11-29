@@ -31,7 +31,7 @@ See [SPEC.md](../SPEC.md).
       case, a git before 2.36, and the pin winning (M1, M2). Write the results down as
       ADR-036's Measurements before any code.
       Docs: ADR-036 (draft).
-- [ ] 7. `machine-default.ts`: which recorded accounts an existing `includeIf` rule covers,
+- [x] 7. `machine-default.ts`: which recorded accounts an existing `includeIf` rule covers,
       and the rule and file to print for the rest (pure; built with `copyableCommand` where
       a command is shown). Tests D30-D33.
       Docs: none yet.

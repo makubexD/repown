@@ -10,7 +10,7 @@ import {
   BATCH_EACH, BATCH_INTRO, BATCH_SETUP, BATCH_SIGNIN, batchConflicted, batchHint, batchLeftOut,
   CD_NOTE, CHECK_MACHINE, HELPER_LINE, HINT_ACCOUNT, HINT_DOCTOR, HINT_FIX,
   HINT_REMOVE, NONE_RECORDED, NOT_SET_UP, QUIT, RECORD_ACCOUNT, REMOVE_ACCOUNT, SET_UP, SETUP_CLONE, SHOW_HELP, STOP_GH,
-  clonesNone, clonesOthers, clonesOwned, clonesReady, clonesSome, couldNotRead, defaultLine, moreClones, recordedLine, setupHint, shellLine, unreadableLine,
+  clonesNone, clonesOthers, clonesOwned, clonesReady, clonesSome, couldNotRead, defaultLine, moreClones, notSetUpOwned, recordedLine, setupHint, shellLine, unreadableLine,
 } from './home-text.ts';
 import { ownerOfEmail, withoutEmail } from '../core/machine-default.ts';
 import { addAccountArgv, printable, type NewAccount } from './setup-flow.ts';
@@ -184,7 +184,7 @@ export function listedClones(home: HomeState): CloneList {
   const ordered = orderClones(home);
   const shown = ordered.slice(0, LIST_CAP);
   const rest = ordered.length - shown.length;
-  return { clones: shown.map((clone) => cloneChoice(home.cwd, clone)), more: rest > 0 ? moreClones(rest) : null };
+  return { clones: shown.map((clone) => cloneChoice(home, clone)), more: rest > 0 ? moreClones(rest) : null };
 }
 
 /**
@@ -275,13 +275,21 @@ const AFTER_REMOVE: readonly Choice[] = [
   { value: MENU.quit, label: QUIT },
 ];
 
+/** Not set up and owned by a recorded account first, then the other clones not set up, then those set up (ADR-035). */
 function orderClones(home: HomeState): HomeClone[] {
-  const rank = (clone: HomeClone): string => (clone.setUp ? '1' : '0') + relative(home.cwd, clone.path);
+  const group = (clone: HomeClone): string => clone.setUp ? '2' : ownerAccount(clone, home.registry) ? '0' : '1';
+  const rank = (clone: HomeClone): string => group(clone) + relative(home.cwd, clone.path);
   return [...home.clones].sort((a, b) => rank(a).localeCompare(rank(b)));
 }
 
-function cloneChoice(cwd: string, clone: HomeClone): Choice {
-  return { value: clone.path, label: printable(relative(cwd, clone.path)), hint: clone.setUp ? SET_UP : NOT_SET_UP };
+function cloneChoice(home: HomeState, clone: HomeClone): Choice {
+  return { value: clone.path, label: printable(relative(home.cwd, clone.path)), hint: cloneHint(home, clone) };
+}
+
+function cloneHint(home: HomeState, clone: HomeClone): string {
+  if (clone.setUp) return SET_UP;
+  const account = ownerAccount(clone, home.registry);
+  return account ? notSetUpOwned(printable(account)) : NOT_SET_UP;
 }
 
 function row(label: string, value: string): string {

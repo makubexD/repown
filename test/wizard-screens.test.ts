@@ -577,6 +577,21 @@ describe('start screen, played with key presses', () => {
     });
   });
 
+  test('H29: the clone list offers the clone a recorded account owns first, naming the account (ADR-035)', async () => {
+    await withProjects(async (root) => {
+      mkdirSync(dirname(registryPath()), { recursive: true });
+      writeFileSync(registryPath(), '{"accounts":{"octocat":{"name":"Octo Cat","email":"octocat@example.invalid"}}}\n');
+      cloneAt(root, 'alpha');
+      const mine = cloneAt(root, 'zeta');
+      execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/octocat/zeta.git'], { cwd: mine });
+      const run = await play((prompter) => runHome({ prompter, cwd: root }), [[enter], [esc]], { patience: 20_000 });
+      assert.equal(run.result, 130, run.screen);
+      const list = run.screen.split('Which clone?')[1] ?? '';
+      assert.match(list, /● zeta \(not set up · octocat's\)/, run.screen);
+      assert.ok(list.indexOf('zeta') < list.indexOf('alpha'), run.screen);
+    });
+  });
+
   test('H13: Show help prints the top help and exits 0', async () => {
     await withProjects(async (root) => {
       const run = await play((prompter) => runHome({ prompter, cwd: root }), [[down, down, enter]], { patience: 20_000 });

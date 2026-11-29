@@ -133,6 +133,11 @@ export function setupHint(owned: number, others: number, total: number): string 
   return owned + ' yours' + (others > 0 ? ', ' + othersCount(others) : '');
 }
 
+/** A listed clone's hint when a recorded account owns it (ADR-035). */
+export function notSetUpOwned(account: string): string {
+  return NOT_SET_UP + ' · ' + account + "'s";
+}
+
 export function moreClones(count: number): string {
   return 'and ' + count + ' more: repown scan';
 }

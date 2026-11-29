@@ -1347,7 +1347,7 @@ flowchart TD
   HOME --> SUM["summary, then one menu"]
   SUM --> MENU{"What next?"}
   MENU -->|clones were found| SET["Set up a clone found here"]
-  SET --> LIST["not set up first, at most 20<br/>then: and N more: repown scan"]
+  SET --> LIST["owned and not set up first, then the others not set up,<br/>then those set up; at most 20<br/>then: and N more: repown scan"]
   LIST -->|pick one| RUN["close the frame with the command, then setup in that clone"]
   LIST -->|"← Back"| MENU
   MENU -->|"a clone your accounts own is not set up"| BATCH["Set up the clones your accounts own"]
@@ -1532,9 +1532,12 @@ in it`) and the batch stops there, with the rest `not run`; at any other moment 
 repown, as it would a typed setup, so no clone goes on from a read Ctrl-C cut short.
 
 **Set up a clone found here.** Only when at least one clone was found. The list is the
-clones, not set up first, each as its path relative to this folder, with `not set up`
-or `set up`. A control character in that label is shown as an escape; setup still
-receives the path itself. At most 20 are listed. When more were found, a line above
+clones, each as its path relative to this folder: first those not set up that a recorded
+account owns, with `not set up · octocat's` (the account, as it is recorded), then the
+other clones not set up, with `not set up`, then those `set up`; each group in path order
+([ADR-035](decisions/ADR-035-the-clones-row-says-whose-are-not-set-up.md)). A control
+character in that label or account is shown as an escape; setup still receives the path
+itself. At most 20 are listed. When more were found, a line above
 the list names the rest, for example `and 5 more: repown scan`. That line is in the
 frame too. On a plain terminal it is indented two spaces. **← Back** returns to the menu.
 
@@ -1547,8 +1550,8 @@ frame too. On a plain terminal it is indented two spaces. **← Back** returns t
 
 ```
 Which clone?
-  1) extra  -- not set up
-  2) need  -- not set up
+  1) need  -- not set up · octocat's
+  2) extra  -- not set up
   3) ready  -- set up
   4) ← Back
   choice [1]: 

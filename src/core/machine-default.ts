@@ -56,11 +56,17 @@ export interface MachineDefault {
 const GITHUB = 'https://github.com';
 
 export async function readMachineDefault(env: NodeJS.ProcessEnv = process.env): Promise<MachineDefault> {
-  const dir = await mkdtemp(join(tmpdir(), 'repown-default-'));
-  try {
-    const git = new Git(dir);
+  return outsideAnyRepository(async (git) => {
     const [identity, push] = await Promise.all([readFrom(git), readPush(git)]);
     return { ...identity, ...push, emailVariable: !!env['EMAIL'], env: hostileSet(env) };
+  });
+}
+
+/** Runs `read` with a git in a fresh, empty folder outside any repository, removed afterwards. */
+export async function outsideAnyRepository<T>(read: (git: Git) => Promise<T>): Promise<T> {
+  const dir = await mkdtemp(join(tmpdir(), 'repown-default-'));
+  try {
+    return await read(new Git(dir));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

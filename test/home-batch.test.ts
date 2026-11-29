@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { ok, err } from '../src/core/result.ts';
 import type { HomeClone, HomeState } from '../src/wizard/home-context.ts';
-import { MENU, batchArgv, batchReview, batchSummary, menuItems, ownedPending } from '../src/wizard/home-flow.ts';
+import { MENU, batchArgv, batchReview, batchSummary, listedClones, menuItems, ownedPending, pendingSplit, summaryLines } from '../src/wizard/home-flow.ts';
 import { parseArgs } from '../src/ui/args.ts';
 import { specFor } from '../src/ui/command.ts';
 import setupCommand from '../src/commands/setup.ts';
@@ -53,6 +53,88 @@ describe('ownedPending', () => {
 
   test('none when the registry could not be read', () => {
     assert.deepEqual(ownedPending(home(MIXED.clones, err('could not read'))), []);
+  });
+});
+
+describe('pendingSplit (ADR-035)', () => {
+  test('H26 clones not set up, split into those a recorded account owns and the rest; set-up clones count in neither', () => {
+    assert.deepEqual(pendingSplit(MIXED), { owned: 2, others: 3 });
+  });
+
+  test('a clone that already carries another identity is still owned: only the batch leaves it out', () => {
+    assert.deepEqual(pendingSplit(home([clone('pinned-elsewhere', false, 'octocat', 'github', { pinnedTo: 'octo-work' })])), { owned: 1, others: 0 });
+  });
+
+  test('H27 nothing is owned when no account is recorded, or the registry could not be read', () => {
+    assert.deepEqual(pendingSplit(home(MIXED.clones, ok({ accounts: {}, unreadable: [] }))), { owned: 0, others: 5 });
+    assert.deepEqual(pendingSplit(home(MIXED.clones, err('could not read'))), { owned: 0, others: 5 });
+  });
+});
+
+describe('the Default row points at doctor (ADR-036)', () => {
+  const WORK_DEFAULT = { ...NO_DEFAULT, email: 'OCTO-WORK@example.invalid' };
+  const under = (state: HomeState): string | undefined => {
+    const lines = summaryLines(state);
+    return lines[lines.findIndex((line) => line.startsWith('Default')) + 1];
+  };
+  const NOTE = '           new clones owned by OctoCat may commit as it too: repown doctor checks';
+
+  test('H30 the default is one recorded account\'s, and another owns a clone here that is not set up', () => {
+    assert.equal(under({ ...MIXED, machine: WORK_DEFAULT }), NOTE);
+  });
+
+  test('not when the only owned clones are the default account\'s own, or set up already', () => {
+    const state = home([clone('alpha', false, 'octo-work'), clone('done', true, 'octocat')]);
+    assert.match(under({ ...state, machine: WORK_DEFAULT }) ?? '', /^Clones/);
+  });
+
+  test('not when the default is no recorded account\'s, there is none, or the registry could not be read', () => {
+    assert.match(under({ ...MIXED, machine: { ...NO_DEFAULT, email: 'someone@example.invalid' } }) ?? '', /^Clones/);
+    assert.match(under(MIXED) ?? '', /^Clones/);
+    assert.match(under({ ...home(MIXED.clones, err('could not read')), machine: WORK_DEFAULT }) ?? '', /^Clones/);
+  });
+
+  test('not when a hasconfig rule already names that account: doctor asks git, this screen does not', () => {
+    const rule = { condition: 'hasconfig:remote.*.url:https://github.com/OctoCat/**', path: '~/.gitconfig-octocat', file: 'global.gitconfig' };
+    assert.match(under({ ...MIXED, machine: { ...WORK_DEFAULT, includeIfs: [rule] } }) ?? '', /^Clones/);
+    const folder = { ...rule, condition: 'gitdir:~/OctoCat/' };
+    assert.equal(under({ ...MIXED, machine: { ...WORK_DEFAULT, includeIfs: [folder] } }), NOTE, 'a folder rule says nothing about a clone made elsewhere');
+    const longer = { ...rule, condition: 'hasconfig:remote.*.url:https://github.com/OctoCat-org/**' };
+    assert.equal(under({ ...MIXED, machine: { ...WORK_DEFAULT, includeIfs: [longer] } }), NOTE, 'a rule for a longer login is not this one\'s');
+    const scp = { ...rule, condition: 'hasconfig:remote.*.url:git@github.com:OctoCat/**' };
+    assert.match(under({ ...MIXED, machine: { ...WORK_DEFAULT, includeIfs: [scp] } }) ?? '', /^Clones/);
+  });
+
+  test('only for an account doctor asks git about: not another host\'s, nor a login a pattern can\'t hold', () => {
+    const accounts = { 'octo-work': ACCOUNTS['octo-work'], lab: { name: 'Octo Lab', email: 'lab@example.invalid', host: 'generic' }, 'octo.cat': { name: 'Octo Cat', email: 'octocat@example.invalid' } };
+    const state = home([clone('lab', false, 'lab', 'generic'), clone('dotted', false, 'octo.cat')], ok({ accounts, unreadable: [] }));
+    assert.match(under({ ...state, machine: WORK_DEFAULT }) ?? '', /^Clones/);
+  });
+
+  test('not for a second account recorded with the default address itself', () => {
+    const accounts = { 'octo-work': ACCOUNTS['octo-work'], twin: { name: 'Octo Twin', email: 'octo-work@example.invalid' } };
+    const state = home([clone('twin', false, 'twin')], ok({ accounts, unreadable: [] }));
+    assert.match(under({ ...state, machine: WORK_DEFAULT }) ?? '', /^Clones/);
+  });
+});
+
+describe('the clone list (ADR-035)', () => {
+  test('H29 owned clones first with the account that owns each, then the others, then those set up, each in path order', () => {
+    assert.deepEqual(listedClones(MIXED).clones.map((choice) => [choice.label, choice.hint]), [
+      ['alpha', "not set up · octo-work's"],
+      ['zeta', "not set up · OctoCat's"],
+      ['lab', 'not set up'],
+      ['local', 'not set up'],
+      ['theirs', 'not set up'],
+      ['done', 'set up'],
+    ]);
+  });
+
+  test('an account name is shown escaped', () => {
+    const odd = home([clone('odd', false, 'octo\x1bcat')], ok({ accounts: { 'octo\x1bcat': { name: 'Octo Cat', email: 'octocat@example.invalid' } }, unreadable: [] }));
+    const hint = listedClones(odd).clones[0]!.hint ?? '';
+    assert.match(hint, /^not set up · /);
+    assert.equal(hint.includes('\x1b'), false);
   });
 });
 

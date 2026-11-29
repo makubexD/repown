@@ -10,9 +10,10 @@ import {
   BATCH_EACH, BATCH_INTRO, BATCH_SETUP, BATCH_SIGNIN, batchConflicted, batchHint, batchLeftOut,
   CD_NOTE, CHECK_MACHINE, HELPER_LINE, HINT_ACCOUNT, HINT_DOCTOR, HINT_FIX,
   HINT_REMOVE, NONE_RECORDED, NOT_SET_UP, QUIT, RECORD_ACCOUNT, REMOVE_ACCOUNT, SET_UP, SETUP_CLONE, SHOW_HELP, STOP_GH,
-  clonesNone, clonesSome, couldNotRead, defaultLine, moreClones, recordedLine, setupHint, shellLine, unreadableLine,
+  clonesNone, clonesOthers, clonesOwned, clonesReady, clonesSome, couldNotRead, defaultLine, moreClones, newClonesNote, notSetUpOwned, recordedLine, setupHint, shellLine, unreadableLine,
 } from './home-text.ts';
 import { ownerOfEmail, withoutEmail } from '../core/machine-default.ts';
+import { askedAbout } from '../core/new-clones.ts';
 import { addAccountArgv, printable, type NewAccount } from './setup-flow.ts';
 
 /** Shown choices. `back` returns to the menu; the others run a command or leave. */
@@ -40,9 +41,9 @@ export function summaryLines(home: HomeState): string[] {
   return [
     row('Accounts', accountsText(home.registry)),
     ...(home.ghIsHelper ? [row('Helper', HELPER_LINE)] : []),
-    row('Default', defaultText(home)),
+    ...defaultLines(home),
     ...(home.machine.env.length > 0 ? [row('Shell', shellLine(home.machine.env))] : []),
-    row('Clones', clonesText(home)),
+    ...clonesLines(home),
   ];
 }
 
@@ -52,6 +53,35 @@ function defaultText(home: HomeState): string {
   if (!email) return 'none set: ' + withoutEmail(home.machine);
   const owner = home.registry.ok ? ownerOfEmail(email, home.registry.value) : undefined;
   return printable(defaultLine(email, owner));
+}
+
+function defaultLines(home: HomeState): string[] {
+  const others = otherOwners(home);
+  return [row('Default', defaultText(home)), ...(others.length > 0 ? [row('', newClonesNote(others.map(printable)))] : [])];
+}
+
+/**
+ * The recorded accounts, other than the default address's own, that own a clone here not set
+ * up, and that no `hasconfig` rule names (ADR-036): their next clone may start with the
+ * default too. Only a pointer: doctor asks git, this screen starts no process for it.
+ */
+function otherOwners(home: HomeState): string[] {
+  const { registry, machine } = home;
+  if (!registry.ok || !machine.email || !ownerOfEmail(machine.email, registry.value)) return [];
+  const owners = home.clones.filter((clone) => !clone.setUp).map((clone) => ownerAccount(clone, registry));
+  return [...new Set(owners)].filter((login): login is string => login !== null && pointedAt(login, registry.value, machine)).sort();
+}
+
+/**
+ * An account doctor would ask git about (so "doctor checks" is true), whose address is not
+ * the default, and whose login no `hasconfig` rule holds as an owner (`/login/` or `:login/`).
+ */
+function pointedAt(login: string, registry: Registry, machine: HomeState['machine']): boolean {
+  const account = registry.accounts[login];
+  if (!account || !askedAbout(login, account)) return false;
+  if (account.email.toLowerCase() === machine.email?.toLowerCase()) return false;
+  const owner = ['/' + login + '/', ':' + login + '/'];
+  return !machine.includeIfs.some((rule) => rule.condition.startsWith('hasconfig:') && owner.some((part) => rule.condition.includes(part)));
 }
 
 export function homeNote(home: HomeState): string | null {
@@ -184,7 +214,7 @@ export function listedClones(home: HomeState): CloneList {
   const ordered = orderClones(home);
   const shown = ordered.slice(0, LIST_CAP);
   const rest = ordered.length - shown.length;
-  return { clones: shown.map((clone) => cloneChoice(home.cwd, clone)), more: rest > 0 ? moreClones(rest) : null };
+  return { clones: shown.map((clone) => cloneChoice(home, clone)), more: rest > 0 ? moreClones(rest) : null };
 }
 
 /**
@@ -212,11 +242,30 @@ function accountsSummary(registry: Registry): string {
   return names.length === 0 ? NONE_RECORDED : recordedLine(names.map(printable));
 }
 
-function clonesText({ clones, registry }: HomeState): string {
-  if (clones.length === 0) return clonesNone(HOME_DEPTH);
+/** The clones not set up: how many a recorded account owns, and how many none does. */
+export interface PendingSplit {
+  readonly owned: number;
+  readonly others: number;
+}
+
+/**
+ * ADR-035. Nothing is owned when the registry could not be read: `others` is then only
+ * "not known to be owned", so the row must not say whose those are.
+ */
+export function pendingSplit({ clones, registry }: HomeState): PendingSplit {
   const pending = clones.filter((clone) => !clone.setUp);
   const owned = pending.filter((clone) => ownerAccount(clone, registry) !== null).length;
-  return clonesSome(clones.length, pending.length, clones.length - pending.length, owned);
+  return { owned, others: pending.length - owned };
+}
+
+/** One row while nothing is owned, as before ADR-035; otherwise a line per group that has any. */
+function clonesLines(home: HomeState): string[] {
+  const total = home.clones.length;
+  if (total === 0) return [row('Clones', clonesNone(HOME_DEPTH))];
+  const { owned, others } = pendingSplit(home);
+  const ready = total - owned - others;
+  if (owned === 0) return [row('Clones', clonesSome(total, others, ready))];
+  return [row('Clones', clonesReady(total, ready)), row('', clonesOwned(owned)), ...(others > 0 ? [row('', clonesOthers(others))] : [])];
 }
 
 /**
@@ -233,8 +282,8 @@ function ownerAccount(clone: HomeClone, registry: Result<Registry>): string | nu
 
 function setupItem(home: HomeState): Choice[] {
   if (home.clones.length === 0) return [];
-  const pending = home.clones.filter((clone) => !clone.setUp).length;
-  return [{ value: MENU.setup, label: SETUP_CLONE, hint: setupHint(pending, home.clones.length) }];
+  const { owned, others } = pendingSplit(home);
+  return [{ value: MENU.setup, label: SETUP_CLONE, hint: setupHint(owned, others, home.clones.length) }];
 }
 
 /** Only when every entry reads: accounts remove refuses to rewrite a file it can't fully read. */
@@ -256,13 +305,21 @@ const AFTER_REMOVE: readonly Choice[] = [
   { value: MENU.quit, label: QUIT },
 ];
 
+/** Not set up and owned by a recorded account first, then the other clones not set up, then those set up (ADR-035). */
 function orderClones(home: HomeState): HomeClone[] {
-  const rank = (clone: HomeClone): string => (clone.setUp ? '1' : '0') + relative(home.cwd, clone.path);
+  const group = (clone: HomeClone): string => clone.setUp ? '2' : ownerAccount(clone, home.registry) ? '0' : '1';
+  const rank = (clone: HomeClone): string => group(clone) + relative(home.cwd, clone.path);
   return [...home.clones].sort((a, b) => rank(a).localeCompare(rank(b)));
 }
 
-function cloneChoice(cwd: string, clone: HomeClone): Choice {
-  return { value: clone.path, label: printable(relative(cwd, clone.path)), hint: clone.setUp ? SET_UP : NOT_SET_UP };
+function cloneChoice(home: HomeState, clone: HomeClone): Choice {
+  return { value: clone.path, label: printable(relative(home.cwd, clone.path)), hint: cloneHint(home, clone) };
+}
+
+function cloneHint(home: HomeState, clone: HomeClone): string {
+  if (clone.setUp) return SET_UP;
+  const account = ownerAccount(clone, home.registry);
+  return account ? notSetUpOwned(printable(account)) : NOT_SET_UP;
 }
 
 function row(label: string, value: string): string {

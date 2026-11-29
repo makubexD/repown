@@ -286,6 +286,18 @@ export class Git {
     return succeeded(result) ? parseOrigins(result.stdout) : [];
   }
 
+  /**
+   * The address a clone whose remote is `url` would commit as with none of its own: a remote
+   * given for this one command makes git apply its `includeIf "hasconfig:remote.*.url:…"`
+   * rules as that clone would (measured, ADR-036). Null when git has no address for it.
+   * Meant for a git outside any repository: inside one, its own remotes count too.
+   */
+  async emailWithRemote(url: string): Promise<Result<string | null>> {
+    const result = await this.spawnGit(['-c', 'remote.repown-probe.url=' + url, 'config', '--get', 'user.email']);
+    if (result.code === 0) return ok(result.stdout.trim());
+    return result.code === 1 && !result.timedOut ? ok(null) : err(networkReason(result));
+  }
+
   // ---- history ------------------------------------------------------------
 
   /**

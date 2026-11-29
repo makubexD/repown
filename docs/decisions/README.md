@@ -38,7 +38,7 @@ notes an ADR adds to itself are listed only there.
 | [021](ADR-021-bare-repown-always-opens-setup.md) | Bare repown always opens setup in a terminal; scripts still get status | [023](ADR-023-status-and-doctor-say-what-matters-first.md), [024](ADR-024-bare-repown-outside-a-clone-opens-a-start-screen.md) |
 | [022](ADR-022-set-up-clone-opens-on-settled-screen.md) | A settled clone opens on the already-set-up screen; a no-op pin is left out | [026](ADR-026-setup-says-what-blocks-the-next-push.md) |
 | [023](ADR-023-status-and-doctor-say-what-matters-first.md) | Status and doctor say what matters first | [026](ADR-026-setup-says-what-blocks-the-next-push.md) |
-| [024](ADR-024-bare-repown-outside-a-clone-opens-a-start-screen.md) | Bare repown outside a clone opens a start screen; help only when output is redirected | [028](ADR-028-the-start-screen-returns-after-a-machine-action.md), [033](ADR-033-the-first-meet-says-where-you-are.md) |
+| [024](ADR-024-bare-repown-outside-a-clone-opens-a-start-screen.md) | Bare repown outside a clone opens a start screen; help only when output is redirected | [028](ADR-028-the-start-screen-returns-after-a-machine-action.md), [033](ADR-033-the-first-meet-says-where-you-are.md), [035](ADR-035-the-clones-row-says-whose-are-not-set-up.md) |
 | [025](ADR-025-unpushed-advice-behind-an-unknown-destination.md) | Unpushed-commit advice is conditional where no tracking ref reaches | |
 | [026](ADR-026-setup-says-what-blocks-the-next-push.md) | Setup says what blocks the next push, and says done only without it; `repown reauthor` rewrites unpushed commits by another address, when asked | |
 | [027](ADR-027-the-wizard-decorates-only-where-it-draws-colour.md) | The wizard decorates only where it draws colour; output without colour is unchanged | |
@@ -47,8 +47,10 @@ notes an ADR adds to itself are listed only there.
 | [030](ADR-030-config-reads-follow-include-path.md) | Config reads follow include.path, and `repown fix` edits the file that holds gh's entries | |
 | [031](ADR-031-doctor-online-asks-origin-with-a-dry-run-push.md) | `repown doctor --online` asks origin with a dry-run push, and prints the fix for what it answers | [032](ADR-032-repown-guides-the-sign-in-until-origin-accepts.md) |
 | [032](ADR-032-repown-guides-the-sign-in-until-origin-accepts.md) | repown guides the sign-in until origin accepts it: doctor --online offers each repair and checks again, and setup ends with the check | |
-| [033](ADR-033-the-first-meet-says-where-you-are.md) | The first meet says where you are: doctor and the start screen show the machine default, the start screen which clones are yours, 3 levels down | |
+| [033](ADR-033-the-first-meet-says-where-you-are.md) | The first meet says where you are: doctor and the start screen show the machine default, the start screen which clones are yours, 3 levels down | [035](ADR-035-the-clones-row-says-whose-are-not-set-up.md), [036](ADR-036-doctor-says-who-a-new-clone-commits-as.md) |
 | [034](ADR-034-the-start-screen-sets-up-owned-clones-in-one-pass.md) | The start screen sets up the clones your accounts own in one pass, after one review | |
+| [035](ADR-035-the-clones-row-says-whose-are-not-set-up.md) | The Clones row says whose clones are not set up: a line per group, and the owned ones listed first | |
+| [036](ADR-036-doctor-says-who-a-new-clone-commits-as.md) | Doctor asks git who a new clone of each account commits as, and prints the includeIf rule that fixes it | |
 
 **Adding one:** create the next number, using the same sections: Status, Context,
 Decision, Alternatives considered, Consequences. Cite it as `ADR-0NN`. Never delete or
@@ -86,7 +88,20 @@ new ADR leaves unmeasured also goes into [Residual risks](#residual-risks).
   end; a fine-grained token without write access and an OAuth app not authorised for SSO
   (each reported as a WARN with git's reason and exit `3`, never a pass); opening a URL
   without a shell, so the SSO link is printed, never opened; and GCM's forced
-  `github login`, measured only on Windows (GCM 2.6.1).
+  `github login`, measured only on Windows (GCM 2.6.1). How to measure one:
+  [CONTRIBUTING](../../CONTRIBUTING.md#measuring-a-sign-in-case-nobody-has-measured).
+- **The rule doctor prints matches a remote URL as text** ([ADR-036](ADR-036-doctor-says-who-a-new-clone-commits-as.md)).
+  A clone made with the owner in another case, a `user@` part, a port or an `insteadOf`
+  alias is not matched, and commits as the machine default until it is pinned. The
+  `new clones` row asks about github.com's three plain URL forms only; other hosts are
+  not asked about. A git older than 2.36 was not measured: its documentation says it
+  ignores the rule, so a new clone there commits as the default, as before. The row is
+  read outside any repository, so a `gitdir:` folder rule can change the answer for a
+  clone placed under that folder.
+- **The machine default is read from a fresh folder under the temporary folder**
+  ([ADR-033](ADR-033-the-first-meet-says-where-you-are.md)). When the home folder is itself
+  a git repository and the temporary folder is inside it, that repository's config and
+  remotes take part, so the default and the `new clones` rows can name the wrong address.
 - **Submodules are separate clones.** Unless each one is pinned and guarded,
   `git push --recurse-submodules` (or `push.recurseSubmodules`) publishes its commits unchecked while the
   superproject's guard reads `on`. `repown` warns when a clone has submodules.

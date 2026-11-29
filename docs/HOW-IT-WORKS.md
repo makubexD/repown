@@ -106,6 +106,19 @@ Machine default (who a clone repown hasn't pinned commits and pushes as)
   pushes as      octo-work on github.com   (/home/octocat/.gitconfig)
                  under https://github.com/octo-org: octo-org-user   (/home/octocat/.gitconfig)
        optional: to make a clone repown hasn't pinned refuse to commit instead: remove user.email from /home/octocat/.gitconfig, then git config --global user.useConfigOnly true
+  new clones     of octocat's repositories commit as octo-work@example.invalid, not as octocat@example.invalid
+       optional: to make them commit as octocat from the first commit (git 2.36 or later):
+         1. create ~/.gitconfig-octocat with:
+              [user]
+                name = Octo Cat
+                email = octocat@example.invalid
+         2. add at the end of /home/octocat/.gitconfig:
+              [includeIf "hasconfig:remote.*.url:https://github.com/octocat/**"]
+                path = ~/.gitconfig-octocat
+              [includeIf "hasconfig:remote.*.url:git@github.com:octocat/**"]
+                path = ~/.gitconfig-octocat
+              [includeIf "hasconfig:remote.*.url:ssh://git@github.com/octocat/**"]
+                path = ~/.gitconfig-octocat
 
 Accounts
   octocat        (this clone)  git: not signed in yet (the first push signs in) · gh: not signed in
@@ -129,6 +142,16 @@ written. It is what
 every clone without a pin of its own commits as, so a work address here reaches personal
 repositories until each is pinned.
 
+**New clones** ([ADR-036](decisions/ADR-036-doctor-says-who-a-new-clone-commits-as.md)). The rule doctor prints makes
+git include the account's identity in any repository whose remote URL starts with that
+account on github.com, so a fresh clone is right from its first commit. Three things to
+know, all measured: git matches the URL **as written** (another case, a `user@` part, a
+port or an `insteadOf` alias is another URL, and such a clone still commits as the default
+until it is pinned); a clone's own pin always wins; and a `gitdir:` folder rule can still
+change the answer for a clone placed under that folder. Add `git config --global
+user.useConfigOnly true` and remove the default address, and every other new clone refuses
+to commit until it is pinned.
+
 | Line | Means |
 | --- | --- |
 | `user.email  <address>   (<file>)` | the default address, and the file it comes from (an included or XDG file is named as itself; `set for every git command: -c or GIT_CONFIG_*` when no file sets it) |
@@ -139,6 +162,10 @@ repositories until each is pinned.
 | `under https://github.com/<org>: <user>   (<file>)` | a username set for an organisation's path: a clone under it that repown hasn't pinned pushes as that user instead. git matches the path, and the last matching entry wins; `, overridden by a later entry` when a path-free one is read after it, so it applies to no clone. A clone's own pin is read after all of these, so it wins (measured) |
 | `optional: to make a clone repown hasn't pinned refuse to commit instead: …` | printed, never run. With a default address that means removing it from its file, then turning on `user.useConfigOnly`: on its own, `useConfigOnly` changes nothing while an address is set |
 | `includeIf  gitdir:~/work/ -> ~/.gitconfig-work` | a folder rule that sets config, often an identity, for clones under it |
+| `new clones  of <login>'s repositories commit as <address>` | one row per recorded account that can be github.com's: who a fresh clone of its repository commits as before repown pins it, as git itself answers for each URL form (`https://github.com/<login>/…`, `git@github.com:<login>/…`, `ssh://git@github.com/<login>/…`), asked from outside any repository ([ADR-036](decisions/ADR-036-doctor-says-who-a-new-clone-commits-as.md)). Nothing to do when it is the account's own address |
+| `new clones  … commit as <other>, not as <address>` (or `commit with no address set, not as <address>`), then `optional: to make them commit as <login> from the first commit (git 2.36 or later): …` | such a clone commits as someone else, usually the default. When the forms differ, each address is said with its own: `commit as <other> when cloned over ssh, not as <address>`, or `as <one> when cloned over https, as <other> when cloned over ssh` (`ssh` is both spellings; one alone is named by its prefix, `git@github.com:` or `ssh://git@github.com/`). The advice is text to paste, never run: a small file with the account's name and address, and one `includeIf "hasconfig:remote.*.url:…"` section per wrong form. The last value git reads wins, so they go **at the end of** the file the default comes from; when another rule already sets the address those clones get, the advice says `after the rule that now sets <other>` and names no file. No advice when the default is set for every command: no file outranks that |
+| `no rule is printed: the recorded name or address holds a character that can't be pasted as text` | the account's recorded name or address holds a tab, a newline or an invisible character. git refuses a config file it can't parse, for every command, so no file content is printed: record the account again with a plain name (`repown accounts add`) |
+| `new clones  of <login>'s repositories: git could not be asked (<reason>)` | the question failed; nothing is claimed either way |
 | `WARN  shell  GH_TOKEN is set: the guard refuses every push while it is` | one per variable the guard refuses (`GH_TOKEN`, `GITHUB_TOKEN`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_EMAIL`), by name only; it counts in the closing line's `· N warnings` |
 
 | Cell | Means |
@@ -1347,7 +1374,7 @@ flowchart TD
   HOME --> SUM["summary, then one menu"]
   SUM --> MENU{"What next?"}
   MENU -->|clones were found| SET["Set up a clone found here"]
-  SET --> LIST["not set up first, at most 20<br/>then: and N more: repown scan"]
+  SET --> LIST["owned and not set up first, then the others not set up,<br/>then those set up; at most 20<br/>then: and N more: repown scan"]
   LIST -->|pick one| RUN["close the frame with the command, then setup in that clone"]
   LIST -->|"← Back"| MENU
   MENU -->|"a clone your accounts own is not set up"| BATCH["Set up the clones your accounts own"]
@@ -1381,10 +1408,13 @@ setting ([ADR-027](decisions/ADR-027-the-wizard-decorates-only-where-it-draws-co
 │  Accounts   2 recorded: octo-work, octocat
 │  Helper     gh serves git's credentials: run repown fix
 │  Default    commits as octo-work@example.invalid · octo-work's
-│  Clones     3 below this folder: 2 not set up (1 owned by your accounts), 1 set up
+│             new clones owned by octocat may commit as it too: repown doctor checks
+│  Clones     3 below this folder: 1 set up
+│             1 to set up: owned by your accounts
+│             1 other: owned by no recorded account
 │
 ◆  What next?
-│  ● Set up a clone found here (2 not set up)
+│  ● Set up a clone found here (1 yours, 1 other)
 │  ○ Set up the clones your accounts own (1 clone, as their owner)
 │  ○ Stop gh serving credentials
 │  ○ Record an account
@@ -1405,9 +1435,12 @@ indented two spaces:
   Accounts   2 recorded: octo-work, octocat
   Helper     gh serves git's credentials: run repown fix
   Default    commits as octo-work@example.invalid · octo-work's
-  Clones     3 below this folder: 2 not set up (1 owned by your accounts), 1 set up
+             new clones owned by octocat may commit as it too: repown doctor checks
+  Clones     3 below this folder: 1 set up
+             1 to set up: owned by your accounts
+             1 other: owned by no recorded account
 What next?
-  1) Set up a clone found here  -- 2 not set up
+  1) Set up a clone found here  -- 1 yours, 1 other
   2) Set up the clones your accounts own  -- 1 clone, as their owner
   3) Stop gh serving credentials  -- repown fix
   4) Record an account  -- repown accounts add
@@ -1429,8 +1462,10 @@ indented two spaces.
 | `Accounts` | the registry could not be read | `could not read` and that path. Never `none` |
 | `Helper` | gh's per-host helper entries, the ones `repown fix` removes, are present | `gh serves git's credentials: run repown fix` |
 | `Default` | always: who a clone repown hasn't pinned commits as ([card 1](#1-set-up-the-machine)) | `commits as <address> · <login>'s` or `· not a recorded account` (only the address when the registry can't be read); with no address, `none set:` and what git does then (`git makes one up from this machine's user and host name`, `git uses the EMAIL variable instead`, or `useConfigOnly is on, so a clone repown hasn't pinned can't commit`) |
+| under `Default` | the default address belongs to one recorded account, another recorded account owns a clone found here that is not set up, and no `hasconfig` rule names that account ([ADR-036](decisions/ADR-036-doctor-says-who-a-new-clone-commits-as.md)) | `new clones owned by octocat may commit as it too: repown doctor checks`: a pointer only. This screen asks git nothing more; **Check this machine** says who such a clone commits as, and prints the rule that fixes it ([card 1](#1-set-up-the-machine)) |
 | `Shell` | a variable the guard refuses is set in this shell | `GH_TOKEN set: the guard refuses pushes while it is` (names only, never values) |
-| `Clones` | clones were found, up to 3 levels below | `3 below this folder: 2 not set up (1 owned by your accounts), 1 set up`: *owned* means the push URL's owner is a recorded account, so it is one you'd pin. The part in brackets is left out when none is |
+| `Clones` | clones were found, up to 3 levels below, and a recorded account owns one that is not set up ([ADR-035](decisions/ADR-035-the-clones-row-says-whose-are-not-set-up.md)) | `3 below this folder: 1 set up`, then a line for each group not set up that has any, under the value: `1 to set up: owned by your accounts` (the push URL's owner is a recorded account on that host, so it is one you'd pin) and `1 other: owned by no recorded account` (an account you haven't recorded, an organisation, someone else, or no remote: repown can't tell which) |
+| `Clones` | clones were found, and no recorded account owns one that is not set up, or the registry could not be read | `3 below this folder: 2 not set up, 1 set up` |
 | `Clones` | none were found | `none below this folder (3 levels)` |
 
 A control character in an account name, or in the folder in the title, is shown as an
@@ -1484,7 +1519,7 @@ line between them:
 
 **Set up the clones your accounts own** ([ADR-034](decisions/ADR-034-the-start-screen-sets-up-owned-clones-in-one-pass.md)).
 Only while a clone not set up has a push URL owned by a recorded account on that host (the
-`owned by your accounts` count). A clone already pinned to another account, or holding
+`to set up: owned by your accounts` count). A clone already pinned to another account, or holding
 another email of its own, is left out and counted: its own setup shows what it would
 replace. It shows what will happen, then asks, with **← Back** first so Enter twice runs
 nothing:
@@ -1527,9 +1562,12 @@ in it`) and the batch stops there, with the rest `not run`; at any other moment 
 repown, as it would a typed setup, so no clone goes on from a read Ctrl-C cut short.
 
 **Set up a clone found here.** Only when at least one clone was found. The list is the
-clones, not set up first, each as its path relative to this folder, with `not set up`
-or `set up`. A control character in that label is shown as an escape; setup still
-receives the path itself. At most 20 are listed. When more were found, a line above
+clones, each as its path relative to this folder: first those not set up that a recorded
+account owns, with `not set up · octocat's` (the account, as it is recorded), then the
+other clones not set up, with `not set up`, then those `set up`; each group in path order
+([ADR-035](decisions/ADR-035-the-clones-row-says-whose-are-not-set-up.md)). A control
+character in that label or account is shown as an escape; setup still receives the path
+itself. At most 20 are listed. When more were found, a line above
 the list names the rest, for example `and 5 more: repown scan`. That line is in the
 frame too. On a plain terminal it is indented two spaces. **← Back** returns to the menu.
 
@@ -1542,8 +1580,8 @@ frame too. On a plain terminal it is indented two spaces. **← Back** returns t
 
 ```
 Which clone?
-  1) extra  -- not set up
-  2) need  -- not set up
+  1) need  -- not set up · octocat's
+  2) extra  -- not set up
   3) ready  -- set up
   4) ← Back
   choice [1]: 

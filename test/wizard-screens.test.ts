@@ -496,6 +496,22 @@ describe('start screen, played with key presses', () => {
     });
   });
 
+  test('H30: under Default, a pointer to doctor when another recorded account owns a clone here (ADR-036)', async () => {
+    await withProjects(async (root, box) => {
+      mkdirSync(dirname(registryPath()), { recursive: true });
+      writeFileSync(registryPath(), JSON.stringify({ accounts: {
+        octocat: { name: 'Octo Cat', email: 'octocat@example.invalid' },
+        'octo-work': { name: 'Octo Work', email: 'octo-work@example.invalid' },
+      } }));
+      box.writeGlobalConfig('[user]\n\temail = octo-work@example.invalid\n');
+      const mine = cloneAt(root, 'need');
+      execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/octocat/need.git'], { cwd: mine });
+      const run = await play((prompter) => runHome({ prompter, cwd: root }), [[esc]], { patience: 20_000 });
+      const joined = run.screen.replace(/\n│ {13}/g, ' ');
+      assert.match(joined, /^│ {2}Default {4}commits as octo-work@example\.invalid · octo-work's new clones owned by octocat may commit as it too: repown doctor checks$/m, run.screen);
+    });
+  });
+
   // Two real setups: slow under the full suite's load on Windows, so the wait is long.
   test('H25: Set up the clones your accounts own: Back runs nothing; the run pins each, leaves the rest, and the screen reopens (ADR-034)', { timeout: 400_000 }, async () => {
     await withProjects(async (root) => {
@@ -532,7 +548,7 @@ describe('start screen, played with key presses', () => {
       const frames = run.screen.split('repown · not a clone:');
       assert.equal(frames.length, 3, run.screen);
       const again = frames[2]!.replace(/\s*\n│\s+/g, ' ');
-      assert.match(again, /Clones {5}4 below this folder: 2 not set up \(1 owned by your accounts\), 2 set up/);
+      assert.match(again, /Clones {5}4 below this folder: 2 set up 1 to set up: owned by your accounts 1 other: owned by no recorded account/);
       assert.match(again, /○ Set up the clones your accounts own/, 'the one that failed is still offered');
     });
   });
@@ -574,6 +590,21 @@ describe('start screen, played with key presses', () => {
       const afterList = run.screen.split('Which clone?').pop() ?? '';
       assert.match(afterList, /What next\?/, run.screen);
       assert.doesNotMatch(run.screen, /How should setup work/);
+    });
+  });
+
+  test('H29: the clone list offers the clone a recorded account owns first, naming the account (ADR-035)', async () => {
+    await withProjects(async (root) => {
+      mkdirSync(dirname(registryPath()), { recursive: true });
+      writeFileSync(registryPath(), '{"accounts":{"octocat":{"name":"Octo Cat","email":"octocat@example.invalid"}}}\n');
+      cloneAt(root, 'alpha');
+      const mine = cloneAt(root, 'zeta');
+      execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/octocat/zeta.git'], { cwd: mine });
+      const run = await play((prompter) => runHome({ prompter, cwd: root }), [[enter], [esc]], { patience: 20_000 });
+      assert.equal(run.result, 130, run.screen);
+      const list = run.screen.split('Which clone?')[1] ?? '';
+      assert.match(list, /● zeta \(not set up · octocat's\)/, run.screen);
+      assert.ok(list.indexOf('zeta') < list.indexOf('alpha'), run.screen);
     });
   });
 

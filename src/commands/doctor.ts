@@ -23,6 +23,7 @@ import type { SignInReport } from '../core/signin-check.ts';
 import { snapshotOf } from '../core/config-snapshot.ts';
 import { parseGitUrl, type GitUrl } from '../core/url.ts';
 import { ownerOfEmail, readMachineDefault, refuseAdvice, withoutEmail, type MachineDefault } from '../core/machine-default.ts';
+import { newClonesLine, readNewClones, ruleAdvice, type NewClones } from '../core/new-clones.ts';
 import type { Command } from '../ui/command.ts';
 import * as out from '../ui/format.ts';
 
@@ -49,7 +50,8 @@ export default {
     const git = snapshotOf(gitFor(args));
     const repo = await inspectRepo(git);
     const auth = await inspectAuth(git, probeUrl(repo));
-    const warned = printReport(repo, auth, await loadRegistry(), await readMachineDefault());
+    const registry = await loadRegistry();
+    const warned = printReport(repo, auth, registry, await readDefaults(registry));
     const found = diagnose(auth, ssoHost(repo));
     if (!flagBool(args, 'online')) { closeDoctor(scoped(repo, found) + warningTally(warned)); return found.code; }
     const online = await askOnline(args, repo, pinnedOf);
@@ -311,13 +313,25 @@ function recordedPhrase(row: AccountRow): string {
   return '';
 }
 
+/** The machine default, and who a new clone of each recorded account's repository commits as (ADR-036). */
+interface Defaults {
+  readonly machine: MachineDefault;
+  /** Empty when the registry could not be read: no row then, so nothing reads as covered. */
+  readonly newClones: readonly NewClones[];
+}
+
+async function readDefaults(registry: Result<Registry>): Promise<Defaults> {
+  const [machine, newClones] = await Promise.all([readMachineDefault(), registry.ok ? readNewClones(registry.value) : []]);
+  return { machine, newClones };
+}
+
 /** Prints the machine and its accounts; returns how many sources could not be read. */
-function printReport(repo: RepoState, auth: AuthState, registry: Result<Registry>, machine: MachineDefault): number {
+function printReport(repo: RepoState, auth: AuthState, registry: Result<Registry>, defaults: Defaults): number {
   out.heading(DOCTOR_TITLE);
   const unpinned = unpinnedClone(repo);
   if (unpinned) printClone(repo);
   printMachine(auth, unpinned ? MACHINE_FOR_GITHUB : MACHINE);
-  const shell = printDefault(machine, registry);
+  const shell = printDefault(defaults, registry);
   // In an unpinned clone the rows are github.com's sign-ins, none of them this clone's.
   const report = accountRows(registry, auth, unpinned ? null : pinnedOf(repo));
   printAccounts(report);
@@ -329,7 +343,8 @@ function printReport(repo: RepoState, auth: AuthState, registry: Result<Registry
  * Who a clone repown hasn't pinned commits as (ADR-033): read-only, and the useConfigOnly
  * advice is printed, never run. Returns how many warnings it printed (the shell's variables).
  */
-function printDefault(machine: MachineDefault, registry: Result<Registry>): number {
+function printDefault(defaults: Defaults, registry: Result<Registry>): number {
+  const { machine } = defaults;
   out.heading(DEFAULT_HEADING);
   out.field('user.name', out.printable(machine.name ?? 'none'));
   out.field('user.email', machine.email ? out.printable(machine.email) + '   (' + emailWhere(machine.emailFile) + ')' : 'none: ' + withoutEmail(machine));
@@ -338,8 +353,20 @@ function printDefault(machine: MachineDefault, registry: Result<Registry>): numb
   const advice = refuseAdvice(machine, (path) => out.displayPath(path));
   if (advice) out.detail(out.printable(advice));
   for (const [index, rule] of machine.includeIfs.entries()) out.field(index === 0 ? 'includeIf' : '', out.printable(rule.condition + ' -> ' + rule.path));
+  printNewClones(defaults);
   for (const name of machine.env) out.warn('shell', name + ' is set: the guard refuses every push while it is');
   return machine.env.length;
+}
+
+/**
+ * Who a new clone of each account's repository commits as, as git answers it, and where that
+ * is someone else the rule to paste: optional, printed, never run, and no warning (ADR-036).
+ */
+function printNewClones({ machine, newClones }: Defaults): void {
+  for (const [index, entry] of newClones.entries()) {
+    out.field(index === 0 ? 'new clones' : '', out.printable(newClonesLine(entry)));
+    for (const line of ruleAdvice(entry, machine, out.displayPath) ?? []) out.detail(out.printable(line));
+  }
 }
 
 const DEFAULT_HEADING = "Machine default (who a clone repown hasn't pinned commits and pushes as)";

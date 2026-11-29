@@ -25,6 +25,8 @@ credential manager you already have, and leaves `gh` in charge of the GitHub CLI
 **Does it change anything outside the clone?** Only its account registry, plus, when you
 ask: `repown fix` (your global or system config, or a file your config includes, which its
 preview names: [ADR-030](decisions/ADR-030-config-reads-follow-include-path.md)),
+`repown new-clones on` (a new `~/.gitconfig-<account>` file and the rules for it in your
+global config, which it shows first and `repown new-clones off` removes),
 `repown use --gh` (gh's active account, or a gh sign-in), and Git Credential Manager's store, only through a
 guided sign-in repair you accept ([full list](CONFIGURATION.md#what-repown-writes)).
 

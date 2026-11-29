@@ -100,6 +100,12 @@ new ADR leaves unmeasured also goes into [Residual risks](#residual-risks).
   ignores the rule, so `repown new-clones on` refuses there by version. The row is
   read outside any repository, so a `gitdir:` folder rule can change the answer for a
   clone placed under that folder.
+- **`repown new-clones` has edges it does not smooth**
+  ([ADR-037](ADR-037-repown-applies-the-new-clones-rule.md)). `repown doctor` prints the
+  `fix:` line on a git older than 2.36 too, where the command then refuses by version.
+  `repown accounts remove` does not mention a rule written for that account; `repown
+  new-clones off <account>` still removes it. When `on` created the global config file,
+  `off` leaves it behind, empty. Only github.com is covered.
 - **The machine default is read from a fresh folder under the temporary folder**
   ([ADR-033](ADR-033-the-first-meet-says-where-you-are.md)). When the home folder is itself
   a git repository and the temporary folder is inside it, that repository's config and

@@ -41,7 +41,7 @@ See [SPEC.md](../SPEC.md).
 - [x] 7. ADR-037 finished; ADR-036 and ADR-033 marked as changed by it; the index;
       Residual risks; CHANGELOG; CLAUDE.md.
 - [x] 8. Review: an independent pass on the whole range; fix what it finds.
-- [ ] 9. Documentation sweep: reconcile README, HOW-IT-WORKS, CONFIGURATION, FAQ,
+- [x] 9. Documentation sweep: reconcile README, HOW-IT-WORKS, CONFIGURATION, FAQ,
       CONTRIBUTING, SECURITY, TROUBLESHOOTING, the ADR index, CHANGELOG and CLAUDE.md with
       the final code, sample output included.
 - [ ] 10. Remove SPEC.md and tasks/todo.md, naming in the commit where each fact now lives.

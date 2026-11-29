@@ -170,7 +170,8 @@ flowchart TD
 - Git Credential Manager, and the store holds an account: `ready: each clone signs in as its own account through Git Credential Manager`
 - Git Credential Manager, and the store was read and is empty: `ready · no accounts stored yet: the first push signs in once`
 - gh is the helper: `1 problem: gh answers git's sign-in requests: run repown fix`
-- any other helper, or none: `unchecked: repown can't tell whether <helper> honours the per-clone pin` (`nothing` when none is set)
+- any other helper: `unchecked: repown can't tell whether <helper> honours the per-clone pin`
+- no helper at all: `unchecked: no credential helper serves github.com: git credential-manager configure`, under a `WARN helper` that says a push has nothing to sign in with
 
 When the registry, the store or gh could not be read, its WARN is above and the verdict
 adds ` · 1 warning` (or `N warnings`), as status counts its warnings.
@@ -667,6 +668,7 @@ FAIL  guard      1 commit(s) bound for refs/heads/main were not authored as octo
          2eccc0911  someone@example.invalid  someone else's commit
 
        These addresses become permanent once pushed.
+       fix: repown reauthor   (on that branch: rewrites the unpushed ones as the pinned account; asks first, never pushes)
 
 
 Push stopped by the repown identity guard (above).

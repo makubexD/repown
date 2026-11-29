@@ -30,7 +30,8 @@ The closing line, on stderr after a blank line, and the rows above it
 | 🟢 `ready: each clone signs in as its own account through Git Credential Manager` | All set | nothing |
 | 🟢 `ready · no accounts stored yet: the first push signs in once` (and `WARN store no accounts stored yet`) | GCM is the helper and holds no sign-in yet | nothing: the first push signs in once, or `repown doctor --online` offers the sign-in now (in a terminal) |
 | 🔴 `1 problem: gh answers git's sign-in requests: run repown fix` (`FAIL helper gh is the credential helper for github.com.`) | `gh auth setup-git` made gh the helper; it serves only its active account | `repown fix` (`repown fix --dry-run` shows what it removes; `gh auth setup-git` undoes it) |
-| 🟡 `unchecked: repown can't tell whether <helper> honours the per-clone pin` | Another helper (osxkeychain, libsecret, store…) or none (`nothing`) serves github.com | [install GCM](#the-helper-on-macos-and-linux), then `git credential-manager configure` |
+| 🟡 `unchecked: repown can't tell whether <helper> honours the per-clone pin` | Another helper (osxkeychain, libsecret, store…) serves github.com | [install GCM](#the-helper-on-macos-and-linux), then `git credential-manager configure` |
+| 🟡 `unchecked: no credential helper serves github.com: git credential-manager configure` | No helper at all, so a push has nothing to sign in with | [install GCM](#the-helper-on-macos-and-linux), then `git credential-manager configure` |
 | `GCM  not found` | Git Credential Manager isn't installed | [install it](https://github.com/git-ecosystem/git-credential-manager/blob/main/docs/install.md), then `repown doctor` |
 | `helper  none configured` | git has no credential helper | `git credential-manager configure`, then `repown doctor` |
 | `… · 1 warning` at the end | The registry, GCM's store or gh couldn't be read | the `WARN` above names which; `repown accounts list` for the registry |
@@ -155,7 +156,7 @@ git's default there isn't Git Credential Manager: on macOS it's usually `osxkeyc
 Linux often none. GCM is the one helper measured to read the per-clone pin
 (`credential.<url>.username`), so with any other doctor says, for example,
 `unchecked: repown can't tell whether osxkeychain honours the per-clone pin`, and with none,
-`… whether nothing honours …`.
+`unchecked: no credential helper serves github.com: git credential-manager configure`.
 
 1. Install GCM ([its guide](https://github.com/git-ecosystem/git-credential-manager/blob/main/docs/install.md)).
 2. `git credential-manager configure` makes it git's helper.

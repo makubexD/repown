@@ -11,6 +11,9 @@ commands. How a release is cut: [docs/RELEASING.md](docs/RELEASING.md).
 - `docs/TROUBLESHOOTING.md` lists every message repown and git print, with its fix.
 
 ### Changed
+- The guard's refusal of commits by another address now ends with the fix:
+  `repown reauthor`, which rewrites that branch's unpushed commits as the pinned account,
+  asks first, and never pushes.
 - `repown use`, when no credential is stored yet, points at `repown doctor --online` to
   check the sign-in (it pointed at `repown doctor`, which can't check it).
 
@@ -18,9 +21,12 @@ commands. How a release is cut: [docs/RELEASING.md](docs/RELEASING.md).
 - Done on an already set-up clone offered the online sign-in check even when something
   would stop the next push. It now says `sign-in not checked online: the next push will
   fail: …` instead, as after a run.
-- Where the push URL names a user other than the pinned account, a rejected or missing sign-in suggested a Git
-  Credential Manager sign-in as that user. It now says the URL names that user, and to
-  remove it.
+- Where the push URL names a user other than the pinned account, a rejected or missing
+  sign-in suggested a Git Credential Manager sign-in as that user. It now says the URL
+  names that user, and to remove it.
+- With no credential helper at all, `repown doctor` said it couldn't tell whether
+  "nothing" honours the per-clone pin. It now says no helper serves github.com, and how to
+  set up Git Credential Manager.
 
 ## [0.7.0] - 2026-11-28
 

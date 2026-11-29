@@ -75,3 +75,10 @@ changing that, in September 2026:
   - **When the plain prompter is used:** `NO_COLOR` or `FORCE_COLOR=0`, always
     `TERM=dumb`, and whenever clack fails to load. Without a terminal, setup never gets
     as far as a prompter: it exits 2, naming the flags to pass.
+- **2026-11-29, 1.9.0.** The pin moves from 1.8.1 to 1.9.0 (Dependabot #19). Its tree:
+  `@clack/core` 1.5.1 to 1.6.0 and `sisteransi` ^1 to ^2 (2.0.0); `fast-wrap-ansi` and
+  `fast-string-width` unchanged. Each requires Node >= 20.12 (sisteransi >= 20), the floor
+  this ADR already states, and each was published more than two weeks before. `npm ci`
+  from the shrinkwrap and `npm audit --omit=dev` (0 vulnerabilities) were run, and the full
+  suite, which plays the wizard's real screens, passed on all three systems in CI with
+  only this pin test asserting the old version.

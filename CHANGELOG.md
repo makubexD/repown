@@ -7,6 +7,9 @@ commands. How a release is cut: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Changed
+- The setup wizard's prompt library, `@clack/prompts`, is updated from 1.8.1 to 1.9.0.
+
 ## [0.9.0] - 2026-11-29
 
 ### Added

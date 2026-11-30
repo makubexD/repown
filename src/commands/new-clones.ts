@@ -74,14 +74,31 @@ async function planAndApply(chosen: readonly NewClones[], machine: MachineDefaul
     else { refused++; out.fail(TAG, out.printable(entry.login + ': ' + planned.reason)); }
   }
   if (ready.length === 0) return refused > 0 ? 1 : 0;
-  for (const line of onPreview(ready)) out.line(line);
+  for (const line of onPreview(ready, machine)) out.line(line);
   if (flagBool(args, 'dry-run')) { out.line('  (dry run -- nothing was changed)'); out.line(); return refused > 0 ? 1 : 0; }
-  if (!await confirmed(args, 'Make new clones commit as ' + ready.map(({ entry }) => out.printable(entry.login)).join(', ') + '?')) return 1;
+  if (!await confirmed(args, onQuestion(ready.map(({ entry }) => out.printable(entry.login))))) return 1;
   return await applyAll(ready, machine, git) + refused > 0 ? 1 : 0;
 }
 
+/** The question `on` asks. It names whose repositories change: "new clones" alone reads as all of them. */
+export function onQuestion(logins: readonly string[]): string {
+  if (logins.length === 1) return 'Make new clones of ' + logins[0] + '\'s repositories commit as ' + logins[0] + '?';
+  return 'Make new clones of each of these accounts\' repositories commit as that account (' + logins.join(', ') + ')?';
+}
+
+/** What stays as it is: every repository the accounts in the preview do not own, and any pinned clone. */
+function untouched(ready: readonly Ready[], machine: MachineDefault): string[] {
+  const owners = ready.length === 1 ? out.printable(ready[0]!.entry.login) + '\'s' : 'these accounts\'';
+  const stays = machine.email === null ? '' : ' (your default stays ' + out.printable(machine.email) + ')';
+  return [
+    '  Only clones of ' + owners + ' repositories change. Every other repository keeps',
+    '  committing as it does today' + stays + '.',
+    '  A clone you pin with repown use keeps its own account.',
+  ];
+}
+
 /** What `on` will write, and the undo. Every key and value, so it can be done by hand instead. */
-export function onPreview(ready: readonly Ready[]): string[] {
+export function onPreview(ready: readonly Ready[], machine: MachineDefault): string[] {
   const blocks = ready.flatMap(({ entry, plan }) => [
     '  ' + out.printable(entry.login) + ': new clones ' + out.printable(newClonesSaid(entry)),
     ...(plan.writeFile ? ['    create  ' + out.displayPath(out.printable(plan.file)), ...plan.values.map(([key, value]) => '              ' + out.printable(key + ' = ' + value))] : []),
@@ -91,8 +108,9 @@ export function onPreview(ready: readonly Ready[]): string[] {
   ]);
   const undo = ready.map(({ entry }) => copyableCommand(['repown', 'new-clones', 'off', entry.login])).filter((command) => command !== null);
   return [
-    '', '  This makes a new clone commit as its owner\'s account from the first commit', '  (the file also sets the github.com username it signs in with over https):', '',
+    '', '  This makes a new clone of an account\'s own repositories commit as that account', '  from the first commit (the file also sets the github.com username it signs in', '  with over https):', '',
     ...blocks,
+    ...untouched(ready, machine),
     '  Nothing else in your config is touched.', ...undo.map((command) => '  Undo at any time:  ' + command), '',
   ];
 }

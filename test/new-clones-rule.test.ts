@@ -8,6 +8,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { onQuestion } from '../src/commands/new-clones.ts';
 import { registryPath } from '../src/core/registry.ts';
 import { gitIgnoresHasconfig } from '../src/core/version.ts';
 import { displayPath } from '../src/ui/format.ts';
@@ -150,6 +151,20 @@ describe('repown new-clones', () => {
     assert.equal(inClone('https://github.com/octo-two/x.git', 'user.email'), 'octo-two@example.invalid');
     assert.equal(inClone(URLS[0]!, 'user.email'), 'octocat@example.invalid');
     assert.match(repown(['on', '--yes']).stdout, /nothing to do: new clones of every recorded account already commit as it/);
+  });
+
+  test('N6b the preview says the rule covers only that account\'s repositories, and who the rest commit as', () => {
+    const run = repown(['on', 'octocat', '--dry-run']);
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    assert.match(run.stdout, / {2}This makes a new clone of an account's own repositories commit as that account\n {2}from the first commit/);
+    assert.match(run.stdout, / {2}Only clones of octocat's repositories change\. Every other repository keeps\n {2}committing as it does today \(your default stays octo-work@example\.invalid\)\./);
+    assert.match(run.stdout, / {2}A clone you pin with repown use keeps its own account\./);
+    assert.match(run.stdout, / {2}Nothing else in your config is touched\./);
+  });
+
+  test('N6c the question names whose repositories change, never "new clones" alone', () => {
+    assert.equal(onQuestion(['octocat']), 'Make new clones of octocat\'s repositories commit as octocat?');
+    assert.equal(onQuestion(['octocat', 'octo-two']), 'Make new clones of each of these accounts\' repositories commit as that account (octocat, octo-two)?');
   });
 
   test('N7 a default set for every command: refused, and nothing written', () => {

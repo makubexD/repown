@@ -117,9 +117,23 @@ Windows and macOS, so watch path separators, `.exe`, `process.platform` and line
   `git -c remote.<name>.url=<url> config --get user.email` per URL form, from
   `outsideAnyRepository` (the same fresh folder the machine default is read from). git
   applies its `includeIf "hasconfig:remote.*.url:…"` rules to that remote, so repown never
-  copies git's pattern matching. Only `repown doctor` calls it; the start screen's pointer
-  under `Default` starts no process. The rule doctor prints is text to paste, never a
-  command (no quoting of `*` is safe in every shell) and never run.
+  copies git's pattern matching. `repown doctor` and `repown new-clones` call it; the start
+  screen's pointer under `Default` starts no process.
+- `src/core/new-clones-rule.ts` is the only code that writes that rule (ADR-037): a new
+  `~/.gitconfig-<login>` file (through `git config --file`) and one `includeIf` rule per
+  wrong URL form in the global git config (`git config --global`, which appends, so the
+  rule is read last: measured). `planRule` is read-only and names why it can't; `applyRule`
+  asks git again afterwards and takes back what THAT RUN wrote when the answer is still
+  wrong (a rule that was there before is never removed, only moved to the end);
+  `removeRule` takes back only rules the global file itself holds (`Git.globalValues`,
+  never through `include.path`), and the file only while it is the three keys repown writes
+  and no rule in any file git reads still includes it (`Git.effectiveEntries`). A read that
+  fails is an error, never "nothing there": `git config` exits 1 both for "not set" and for
+  a file it can't open, and only a silent 1 is "not set". The command claims only the
+  address it asked git about, never the sign-in.
+  `repown new-clones on|off` previews and asks first,
+  as `repown fix` does; nothing else may write global config. `src/commands/new-clones-report.ts`
+  prints the New clones section for both doctor and bare `repown new-clones`.
 - `src/core/reauthor.ts` is the only code that rewrites history: it fetches the destination
   first, rewrites only what no remote has, writes a `refs/repown/backup/…` ref first, and
   never pushes (ADR-026).
@@ -194,9 +208,11 @@ Windows and macOS, so watch path separators, `.exe`, `process.platform` and line
   the login question, the signed-in note H20, Remove an account H21) and the setup lead inside
   the frame (F5, F6, F8). Add a scenario
   when a screen changes.
-- `test/new-clones.test.ts` follows the advice doctor prints in a sandbox (its own `HOME`,
-  since the rule's path is `~/…`) and checks a fresh clone's first commit, on every OS CI
-  runs; add a case when a URL form or the printed text changes (ADR-036).
+- `test/new-clones.test.ts` (the probe) and `test/new-clones-rule.test.ts` (`repown
+  new-clones on|off` through the real entry point) give each test its own home folder
+  (`ownHome` in `test/new-clones-helpers.ts`), since the rule's path is `~/…`: never let one
+  write under the real home. They check what a fresh clone commits and signs in as, and
+  that `off` leaves the global config byte for byte as it was, on every OS CI runs.
 - `test/home.test.ts` covers the start screen's read, summary lines, menu, and discovery
   (a refused `.git` at any depth, a bare repository that is not walked).
 - `test/format.test.ts` checks `displayPath` and which streams are coloured. `noted` is

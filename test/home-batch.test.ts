@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { ok, err } from '../src/core/result.ts';
 import type { HomeClone, HomeState } from '../src/wizard/home-context.ts';
-import { MENU, batchArgv, batchReview, batchSummary, listedClones, menuItems, ownedPending, pendingSplit, summaryLines } from '../src/wizard/home-flow.ts';
+import { MENU, commandFor, batchArgv, batchReview, batchSummary, listedClones, menuItems, ownedPending, pendingSplit, summaryLines } from '../src/wizard/home-flow.ts';
 import { parseArgs } from '../src/ui/args.ts';
 import { specFor } from '../src/ui/command.ts';
 import setupCommand from '../src/commands/setup.ts';
@@ -81,6 +81,15 @@ describe('the Default row points at doctor (ADR-036)', () => {
 
   test('H30 the default is one recorded account\'s, and another owns a clone here that is not set up', () => {
     assert.equal(under({ ...MIXED, machine: WORK_DEFAULT }), NOTE);
+  });
+
+  test('N13 the menu then offers the command that fixes it, after the batch setup; never without the pointer', () => {
+    const items = menuItems({ ...MIXED, machine: WORK_DEFAULT });
+    const at = items.findIndex((item) => item.value === MENU.newClones);
+    assert.deepEqual(items[at], { value: 'new-clones', label: 'Make new clones commit as their owner', hint: 'repown new-clones on' });
+    assert.equal(items[at - 1]?.value, MENU.batch);
+    assert.equal(menuItems(MIXED).some((item) => item.value === MENU.newClones), false);
+    assert.deepEqual(commandFor({ kind: 'newClones' }), ['new-clones', 'on']);
   });
 
   test('not when the only owned clones are the default account\'s own, or set up already', () => {

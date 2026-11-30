@@ -1,24 +1,28 @@
-// Who a new clone of a recorded account's repository commits as before repown pins it, and
-// the includeIf rule that makes it the account (ADR-036). git is asked, never copied: from a
-// folder outside any repository, a remote given for one command makes git apply its
-// `includeIf "hasconfig:remote.*.url:…"` rules as a clone with that remote would (measured).
-// Read-only, and the rule is text for doctor to print: repown never writes global config.
+// Who a new clone of a recorded account's repository commits as before repown pins it
+// (ADR-036). git is asked, never copied: from a folder outside any repository, a remote given
+// for one command makes git apply its `includeIf "hasconfig:remote.*.url:…"` rules as a clone
+// with that remote would (measured). Read-only: new-clones-rule.ts writes the rule (ADR-037).
 
 import { githubLogin } from './hosts/github.ts';
-import { outsideAnyRepository, type MachineDefault } from './machine-default.ts';
+import { outsideAnyRepository } from './machine-default.ts';
 import type { Account, Registry } from './registry.ts';
 import { err, ok, type Result } from './result.ts';
 
 /** The URL forms github.com is cloned by. A rule matches a URL as text, so each needs its own. */
 export type CloneForm = 'https' | 'scp' | 'ssh';
 
-const PREFIX: Record<CloneForm, string> = {
+export const PREFIX: Record<CloneForm, string> = {
   https: 'https://github.com/',
   scp: 'git@github.com:',
   ssh: 'ssh://git@github.com/',
 };
 
-const FORMS = Object.keys(PREFIX) as CloneForm[];
+export const FORMS = Object.keys(PREFIX) as CloneForm[];
+
+/** What git tests for one form of one account's URLs: `/**` matches everything below the owner. */
+export function ruleCondition(form: CloneForm, login: string): string {
+  return 'hasconfig:remote.*.url:' + PREFIX[form] + login + '/**';
+}
 
 export interface FormAnswer {
   readonly form: CloneForm;
@@ -73,16 +77,15 @@ export function wrongForms(entry: NewClones): FormAnswer[] {
   return entry.answers.value.filter((answer) => answer.email?.toLowerCase() !== wanted);
 }
 
-/** The `new clones` row's value. */
-export function newClonesLine(entry: NewClones): string {
-  const lead = 'of ' + entry.login + "'s repositories";
-  if (!entry.answers.ok) return lead + ': git could not be asked (' + entry.answers.error + ')';
+/** What a row says after the account: who its new clones commit as, or that git could not be asked. */
+export function newClonesSaid(entry: NewClones): string {
+  if (!entry.answers.ok) return 'git could not be asked (' + entry.answers.error + ')';
   const wrong = wrongForms(entry);
-  if (wrong.length === 0) return lead + ' commit as ' + entry.email;
+  if (wrong.length === 0) return 'commit as ' + entry.email;
   const groups = byAddress(wrong);
   const everywhere = groups.length === 1 && wrong.length === FORMS.length;
   const parts = groups.map((group) => asText(group[0]!.email) + (everywhere ? '' : ' when cloned over ' + overText(group)));
-  return lead + ' commit ' + parts.join(', ') + ', not as ' + entry.email;
+  return 'commit ' + parts.join(', ') + ', not as ' + entry.email;
 }
 
 function asText(email: string | null): string {
@@ -104,72 +107,4 @@ function overText(wrong: readonly FormAnswer[]): string {
   const has = (form: CloneForm): boolean => wrong.some((answer) => answer.form === form);
   const ssh = has('scp') && has('ssh') ? ['ssh'] : has('scp') ? [PREFIX.scp] : has('ssh') ? [PREFIX.ssh] : [];
   return [...(has('https') ? ['https'] : []), ...ssh].join(' or ');
-}
-
-/** The file the rule includes, as git expands it from the home folder. */
-export function ruleFile(login: string): string {
-  return '~/.gitconfig-' + login;
-}
-
-/** That file's content: the account as it is recorded. */
-export function ruleFileLines(entry: Pick<NewClones, 'name' | 'email'>): string[] {
-  return ['[user]', '  name = ' + configValue(entry.name), '  email = ' + configValue(entry.email)];
-}
-
-/**
- * A character that does not survive being shown and pasted: a control or format character
- * (a tab, a newline, a zero-width or bidi mark). git refuses a config file it can't parse,
- * for every command, so such a value is never printed as file content.
- */
-function pasteable(text: string): boolean {
-  return !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(text);
-}
-
-/** A value as git's config syntax reads it back whole: quoted when a bare one would be cut or changed. */
-function configValue(text: string): string {
-  if (/^[^\s"\\#;][^"\\#;]*[^\s"\\#;]$|^[^\s"\\#;]$/.test(text)) return text;
-  return '"' + text.replace(/[\\"]/g, '\\$&') + '"';
-}
-
-/** One includeIf section per form; `/**` is the pattern that matches everything below the owner. */
-export function ruleSections(login: string, forms: readonly FormAnswer[]): string[] {
-  return forms.flatMap(({ form }) => [
-    '[includeIf "hasconfig:remote.*.url:' + PREFIX[form] + login + '/**"]',
-    '  path = ' + ruleFile(login),
-  ]);
-}
-
-type Default = Pick<MachineDefault, 'email' | 'emailFile'>;
-
-/**
- * What to paste so those clones commit as the account: optional, printed, never run. Null when
- * nothing is wrong, when git could not be asked, or when the default is set for every command
- * (no file outranks that). A recorded name or address that can't be pasted gets one line
- * saying so, and no file content.
- */
-export function ruleAdvice(entry: NewClones, machine: Default, showPath: (path: string) => string = (path) => path): string[] | null {
-  const wrong = wrongForms(entry);
-  if (wrong.length === 0 || (machine.email && !machine.emailFile)) return null;
-  if (!pasteable(entry.name) || !pasteable(entry.email)) return [NOT_PASTEABLE];
-  const indent = (lines: readonly string[]): string[] => lines.map((line) => '       ' + line);
-  return [
-    'optional: to make them commit as ' + entry.login + ' from the first commit (git 2.36 or later):',
-    '  1. create ' + ruleFile(entry.login) + ' with:',
-    ...indent(ruleFileLines(entry)),
-    '  2. ' + placeOf(wrong, machine, showPath) + ':',
-    ...indent(ruleSections(entry.login, wrong)),
-  ];
-}
-
-const NOT_PASTEABLE = "no rule is printed: the recorded name or address holds a character that can't be pasted as text";
-
-/**
- * Where the sections go: the last value git reads wins. After the default, at the end of
- * its file, when the default is what those clones get; when another rule already sets the
- * address they get, only "after that rule" is known, so no file is named.
- */
-function placeOf(wrong: readonly FormAnswer[], machine: Default, showPath: (path: string) => string): string {
-  const fromRule = wrong.find((answer) => answer.email !== null && answer.email.toLowerCase() !== machine.email?.toLowerCase());
-  if (fromRule) return 'add to your global git config, after the rule that now sets ' + fromRule.email + ' (the last value git reads wins)';
-  return machine.emailFile ? 'add at the end of ' + showPath(machine.emailFile) : 'add to your global git config (git config --global --edit opens it)';
 }

@@ -14,4 +14,5 @@ export const COMMANDS: Readonly<Record<string, Loader>> = {
   accounts: async () => (await import('./commands/accounts.ts')).default,
   scan: async () => (await import('./commands/scan.ts')).default,
   setup: async () => (await import('./commands/setup.ts')).default,
+  'new-clones': async () => (await import('./commands/new-clones.ts')).default,
 };

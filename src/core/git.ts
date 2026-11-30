@@ -298,6 +298,56 @@ export class Git {
     return result.code === 1 && !result.timedOut ? ok(null) : err(networkReason(result));
   }
 
+  /**
+   * The home folder as git expands `~/` in a config path (measured, ADR-037), without a
+   * trailing separator; null when git can't say.
+   */
+  async homeDir(): Promise<string | null> {
+    const home = output(await this.spawnGit(['-c', 'repown.home=~/', 'config', '--type=path', '--get', 'repown.home']));
+    // A home that is the root itself keeps its one separator.
+    return home ? home.replace(/[\\/]+$/, '') || home.slice(0, 1) : null;
+  }
+
+  /**
+   * A key's values in the global file ITSELF, not in a file it includes: what a write or an
+   * unset there would touch (ADR-037). Empty when unset; an error when git can't read it.
+   */
+  async globalValues(key: string): Promise<Result<string[]>> {
+    const result = await this.spawnGit(['config', '--global', '--get-all', key]);
+    if (notSet(result)) return ok([]);
+    if (!succeeded(result)) return err(networkReason(result));
+    const values = result.stdout.split('\n');
+    if (values[values.length - 1] === '') values.pop();
+    return ok(values);
+  }
+
+  /** Removes a single-valued key from the global file itself. True only when git removed it. */
+  async unsetGlobal(key: string): Promise<boolean> {
+    return succeeded(await this.spawnGit(['config', '--global', '--unset', key]));
+  }
+
+  /** Every key and value one config file holds on its own, in order; an error when git can't read it. */
+  async fileEntries(file: string): Promise<Result<[string, string][]>> {
+    const listed = await this.spawnGit(['config', '--file=' + file, '--list', '-z']);
+    if (!succeeded(listed)) return err(networkReason(listed));
+    const entries = listed.stdout.split('\0').filter((entry) => entry !== '');
+    return ok(entries.map((entry): [string, string] => {
+      const at = entry.indexOf('\n');
+      return at < 0 ? [entry, ''] : [entry.slice(0, at), entry.slice(at + 1)];
+    }));
+  }
+
+  /**
+   * Every value matching `pattern` in git's effective config, with the file each is in:
+   * system, global and what they include, as git reads them. Run it outside any repository.
+   * An error when git can't read its config: never an empty list for a config nobody saw.
+   */
+  async effectiveEntries(pattern: string): Promise<Result<ConfigEntry[]>> {
+    const result = await this.spawnGit(['config', '--show-origin', '-z', '--get-regexp', pattern]);
+    if (succeeded(result)) return ok(parseOrigins(result.stdout));
+    return notSet(result) ? ok([]) : err(networkReason(result));
+  }
+
   // ---- history ------------------------------------------------------------
 
   /**
@@ -573,6 +623,14 @@ export function quietEnv(env: NodeJS.ProcessEnv, sshConfigured: boolean): NodeJS
   const ownSsh = sshConfigured || !!env['GIT_SSH_COMMAND'] || !!env['GIT_SSH'];
   const batch = ownSsh ? {} : { GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' };
   return { ...rest, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', ...batch };
+}
+
+/**
+ * `git config` exits 1 for "not set", and also when it could not open a file, which it says
+ * on stderr (measured: `unable to access … Permission denied`). Only a silent 1 is "not set".
+ */
+function notSet(result: ExecResult): boolean {
+  return result.code === 1 && !result.timedOut && result.stderr.trim() === '';
 }
 
 /** git's last error line, with a URL's credentials and query masked and control characters removed. */

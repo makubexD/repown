@@ -1,6 +1,8 @@
 # ADR-036: Doctor says who a new clone commits as, and prints the rule that fixes it
 
-**Status:** Accepted. Extends ADR-033's machine default.
+**Status:** Accepted. Extends ADR-033's machine default. Its "printed, never run" and the
+pasted text are superseded by [ADR-037](ADR-037-repown-applies-the-new-clones-rule.md): the
+probe and its measurements stand, and `repown new-clones on` now writes the rule.
 
 ## Context
 

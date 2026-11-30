@@ -105,20 +105,11 @@ Machine default (who a clone repown hasn't pinned commits and pushes as)
   belongs to     no recorded account
   pushes as      octo-work on github.com   (/home/octocat/.gitconfig)
                  under https://github.com/octo-org: octo-org-user   (/home/octocat/.gitconfig)
-       optional: to make a clone repown hasn't pinned refuse to commit instead: remove user.email from /home/octocat/.gitconfig, then git config --global user.useConfigOnly true
-  new clones     of octocat's repositories commit as octo-work@example.invalid, not as octocat@example.invalid
-       optional: to make them commit as octocat from the first commit (git 2.36 or later):
-         1. create ~/.gitconfig-octocat with:
-              [user]
-                name = Octo Cat
-                email = octocat@example.invalid
-         2. add at the end of /home/octocat/.gitconfig:
-              [includeIf "hasconfig:remote.*.url:https://github.com/octocat/**"]
-                path = ~/.gitconfig-octocat
-              [includeIf "hasconfig:remote.*.url:git@github.com:octocat/**"]
-                path = ~/.gitconfig-octocat
-              [includeIf "hasconfig:remote.*.url:ssh://git@github.com/octocat/**"]
-                path = ~/.gitconfig-octocat
+
+New clones (before you run repown in them)
+  octocat        commit as octo-work@example.invalid, not as octocat@example.invalid
+                 a commit made there before repown runs won't carry octocat's address
+                 fix: repown new-clones on octocat
 
 Accounts
   octocat        (this clone)  git: not signed in yet (the first push signs in) · gh: not signed in
@@ -131,7 +122,7 @@ Accounts
   If a push fails although the account is stored, the org may need SSO
   authorization: authorize it in the org's SSO settings on github.com
 
-ready: each clone signs in as its own account through Git Credential Manager
+ready: each clone signs in as its own account through Git Credential Manager · new octocat clones don't commit as octocat: repown new-clones on
 ```
 
 **Machine default** ([ADR-033](decisions/ADR-033-the-first-meet-says-where-you-are.md)): git's
@@ -142,15 +133,78 @@ written. It is what
 every clone without a pin of its own commits as, so a work address here reaches personal
 repositories until each is pinned.
 
-**New clones** ([ADR-036](decisions/ADR-036-doctor-says-who-a-new-clone-commits-as.md)). The rule doctor prints makes
-git include the account's identity in any repository whose remote URL starts with that
-account on github.com, so a fresh clone is right from its first commit. Three things to
-know, all measured: git matches the URL **as written** (another case, a `user@` part, a
-port or an `insteadOf` alias is another URL, and such a clone still commits as the default
-until it is pinned); a clone's own pin always wins; and a `gitdir:` folder rule can still
-change the answer for a clone placed under that folder. Add `git config --global
-user.useConfigOnly true` and remove the default address, and every other new clone refuses
-to commit until it is pinned.
+**New clones** ([ADR-036](decisions/ADR-036-doctor-says-who-a-new-clone-commits-as.md),
+[ADR-037](decisions/ADR-037-repown-applies-the-new-clones-rule.md)). A clone you have just
+made has no identity of its own until `repown` is run in it, so its first commits carry the
+machine default. This section asks git itself who a fresh clone of each recorded
+github.com account's repositories would commit as, for the three ways github.com is cloned
+(`https://github.com/<login>/…`, `git@github.com:<login>/…`, `ssh://git@github.com/<login>/…`).
+When that is another account's address, one command fixes it:
+
+```
+$ repown new-clones on octocat
+
+  This makes a new clone commit as its owner's account from the first commit
+  (the file also sets the github.com username it signs in with over https):
+
+  octocat: new clones commit as octo-work@example.invalid, not as octocat@example.invalid
+    create  /home/octocat/.gitconfig-octocat
+              user.name = Octo Cat
+              user.email = octocat@example.invalid
+              credential.https://github.com.username = octocat
+    add to your global git config, read for a clone of:
+              https://github.com/octocat/…  ->  ~/.gitconfig-octocat
+              git@github.com:octocat/…  ->  ~/.gitconfig-octocat
+              ssh://git@github.com/octocat/…  ->  ~/.gitconfig-octocat
+
+  Nothing else in your config is touched.
+  Undo at any time:  repown new-clones off octocat
+
+  Make new clones commit as octocat? [y/N] y
+OK    new-clones octocat: new clones now commit as octocat@example.invalid
+```
+
+| You run | It does |
+| --- | --- |
+| `repown new-clones` | shows the section above and changes nothing |
+| `repown new-clones on <account>` | shows what it will write and the undo, asks (default No), writes it through git, then asks git again and says what a new clone now commits as. With no account, every account whose row is wrong |
+| `repown new-clones on --dry-run` | the preview only: every key and value, so you can do it by hand instead |
+| `repown new-clones on --yes` | no question (a script, or no terminal: without it, and without a terminal, nothing is written) |
+| `repown new-clones off <account>` | removes what `on` wrote: the rules your global config file itself holds for that account, then the file, when it is still the three keys repown writes and no rule in any file git reads still includes it (otherwise it is named and kept, with the file that includes it). Shows it first and asks; `--dry-run` and `--yes` as above. It says what it removed (`removed 3 rules and <file>`). It works after the account is no longer recorded, with the name `on` was given |
+
+What it writes is two things and nothing else: a new file `~/.gitconfig-<login>` with the
+account's recorded name, address and github.com username, and one rule per URL form in your
+global git config that makes git read that file in a repository whose remote starts with
+that account. git appends the rule at the end, where it is read after every other value, so
+it wins over the default and over any rule already there (measured). A rule for that
+account that is already there but read too early is moved to the end, and the preview
+says so. The file is written whole or not at all. It checks its own work: if a new clone
+still would not commit as the account, it takes back what that run wrote (never a rule
+that was there before) and exits 1. The address is what it checks and reports. The
+username is written with it and measured to apply (ADR-037), but not asked about per
+machine, so the command does not claim it; an ssh clone signs in with its key either way.
+
+Good to know, all measured: git matches the remote URL **as written** (another case, a
+`user@` part, a port or an `insteadOf` alias is another URL, and such a clone still commits
+as the default until it is pinned); a clone's own pin always wins; and a `gitdir:` folder
+rule can still change the answer for a clone placed under that folder. Stricter still:
+remove the default address and run `git config --global user.useConfigOnly true`, and
+every other new clone refuses to commit until it is pinned.
+
+It refuses, writing nothing, when:
+
+| It says | Because |
+| --- | --- |
+| `the default address is set for every git command (-c or GIT_CONFIG_*), which outranks any file` | no file can change the answer; remove that setting from your shell or tool |
+| `<file> exists with other content (repown new-clones off <login> removes one repown wrote)` | `~/.gitconfig-<login>` is not what `on` would write now: yours, or repown's from before the account's name or address changed. Run `off` first if it is repown's; otherwise move it, or add the rule by hand (`--dry-run` shows it) |
+| `the rule for <url> is set more than once in the global git config` | repown won't choose between two; remove one |
+| `its recorded name or address holds a character git can't store` | record the account again (`repown accounts add`) |
+| `the global git config could not be read (<reason>)` or `your git config could not be read (<reason>)` | git can't parse or open it; the reason names the file or line. Nothing is read as "not there" |
+| `your git config changed since the preview; nothing was written for it: run the command again` | what was shown is no longer what would be written: something changed while the question was open, or two recorded accounts differ only by case on a file system that folds it (they would share one file, so only the first is written) |
+| `a rule for <url> already includes <file>` | you already have a rule for that account's URLs; setting it again would replace yours |
+| `this git is older than 2.36, which ignores the rule` | update git |
+| `"<name>" is not a recorded account …` / `<login> is not a github.com account …` | record it (`repown accounts add`); the rule is measured for github.com only |
+| `new clones still would not commit as <address> with the rule in place; what this run wrote has been removed` | something outranks the rule (usually a value set for every command that a file also sets). If it ends `not everything could be undone: check …` instead, look at the file and the config it names |
 
 | Line | Means |
 | --- | --- |
@@ -160,12 +214,13 @@ to commit until it is pinned.
 | `belongs to  <login>` or `no recorded account` | the recorded account whose email it is (left out when the registry can't be read) |
 | `pushes as  <user> on github.com   (<file>)` | the username git sends to github.com from such a clone, and its file: of every `credential.username` and `credential.https://github.com.username` entry, the last git reads (not the most specific: measured). `none set: the credential helper picks the account` when there is none |
 | `under https://github.com/<org>: <user>   (<file>)` | a username set for an organisation's path: a clone under it that repown hasn't pinned pushes as that user instead. git matches the path, and the last matching entry wins; `, overridden by a later entry` when a path-free one is read after it, so it applies to no clone. A clone's own pin is read after all of these, so it wins (measured) |
-| `optional: to make a clone repown hasn't pinned refuse to commit instead: …` | printed, never run. With a default address that means removing it from its file, then turning on `user.useConfigOnly`: on its own, `useConfigOnly` changes nothing while an address is set |
-| `includeIf  gitdir:~/work/ -> ~/.gitconfig-work` | a folder rule that sets config, often an identity, for clones under it |
-| `new clones  of <login>'s repositories commit as <address>` | one row per recorded account that can be github.com's: who a fresh clone of its repository commits as before repown pins it, as git itself answers for each URL form (`https://github.com/<login>/…`, `git@github.com:<login>/…`, `ssh://git@github.com/<login>/…`), asked from outside any repository ([ADR-036](decisions/ADR-036-doctor-says-who-a-new-clone-commits-as.md)). Nothing to do when it is the account's own address |
-| `new clones  … commit as <other>, not as <address>` (or `commit with no address set, not as <address>`), then `optional: to make them commit as <login> from the first commit (git 2.36 or later): …` | such a clone commits as someone else, usually the default. When the forms differ, each address is said with its own: `commit as <other> when cloned over ssh, not as <address>`, or `as <one> when cloned over https, as <other> when cloned over ssh` (`ssh` is both spellings; one alone is named by its prefix, `git@github.com:` or `ssh://git@github.com/`). The advice is text to paste, never run: a small file with the account's name and address, and one `includeIf "hasconfig:remote.*.url:…"` section per wrong form. The last value git reads wins, so they go **at the end of** the file the default comes from; when another rule already sets the address those clones get, the advice says `after the rule that now sets <other>` and names no file. No advice when the default is set for every command: no file outranks that |
-| `no rule is printed: the recorded name or address holds a character that can't be pasted as text` | the account's recorded name or address holds a tab, a newline or an invisible character. git refuses a config file it can't parse, for every command, so no file content is printed: record the account again with a plain name (`repown accounts add`) |
-| `new clones  of <login>'s repositories: git could not be asked (<reason>)` | the question failed; nothing is claimed either way |
+| `optional: to make a clone repown hasn't pinned refuse to commit instead: …` | printed, never run, and only while no account's new clones are wrong (then New clones has the one thing to do). With a default address that means removing it from its file, then turning on `user.useConfigOnly`: on its own, `useConfigOnly` changes nothing while an address is set |
+| `includeIf  gitdir:~/work/ -> ~/.gitconfig-work` | a folder rule that sets config, often an identity, for clones under it. A rule `repown new-clones on` added is listed here too |
+| `New clones`: `<login>  commit as <address>` | who a fresh clone of that account's repositories commits as before repown is run in it. Nothing to do when it is the account's own address |
+| `<login>  commit as <other>, not as <address>` (or `commit with no address set, not as <address>`), then `a commit made there before repown runs won't carry <login>'s address` and `fix: repown new-clones on <login>` | such a clone commits as someone else, usually the default. When the forms differ, each address is said with its own: `commit as <other> when cloned over ssh, not as <address>`, or `as <one> when cloned over https, as <other> when cloned over ssh` (`ssh` is both spellings; one alone is named by its prefix, `git@github.com:` or `ssh://git@github.com/`). Run the command |
+| `repown can't change this: the default address is set for every git command …` (in place of `fix:`) | no file outranks a value set with `-c` or `GIT_CONFIG_*` |
+| `<login>  git could not be asked (<reason>)` | the question failed, with git's own reason; nothing is claimed either way |
+| the closing line's `· new <login> clones don't commit as <login>: repown new-clones on` | a row above is wrong. A note after the verdict: it changes neither the exit code nor the warning count |
 | `WARN  shell  GH_TOKEN is set: the guard refuses every push while it is` | one per variable the guard refuses (`GH_TOKEN`, `GITHUB_TOKEN`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_EMAIL`), by name only; it counts in the closing line's `· N warnings` |
 
 | Cell | Means |
@@ -1380,6 +1435,7 @@ flowchart TD
   MENU -->|"a clone your accounts own is not set up"| BATCH["Set up the clones your accounts own"]
   BATCH --> REVIEW["the review, then: Set them up?"]
   REVIEW -->|"← Back"| MENU
+  MENU -->|"the pointer under Default shows"| NEWC["Make new clones commit as their owner"]
   MENU -->|gh is the helper| FIX["Stop gh serving credentials"]
   MENU --> ADD["Record an account"]
   MENU -->|"an account is recorded, every entry reads"| REM["Remove an account"]
@@ -1387,7 +1443,7 @@ flowchart TD
   WHICH -->|"← Back"| MENU
   MENU --> DOC["Check this machine"]
   REVIEW -->|"Set up N clones"| EACH["setup in each, then a summary"]
-  FIX & ADD & WHICH & DOC & EACH -->|"the command runs, then"| HOME
+  FIX & NEWC & ADD & WHICH & DOC & EACH -->|"the command runs, then"| HOME
   MENU --> SH["Show help, exit 0"]
   MENU --> QUIT["Quit, exit 0"]
   MENU -->|Esc or Ctrl-C| ESC["exit 130, nothing changed"]
@@ -1416,6 +1472,7 @@ setting ([ADR-027](decisions/ADR-027-the-wizard-decorates-only-where-it-draws-co
 ◆  What next?
 │  ● Set up a clone found here (1 yours, 1 other)
 │  ○ Set up the clones your accounts own (1 clone, as their owner)
+│  ○ Make new clones commit as their owner
 │  ○ Stop gh serving credentials
 │  ○ Record an account
 │  ○ Remove an account
@@ -1442,12 +1499,13 @@ indented two spaces:
 What next?
   1) Set up a clone found here  -- 1 yours, 1 other
   2) Set up the clones your accounts own  -- 1 clone, as their owner
-  3) Stop gh serving credentials  -- repown fix
-  4) Record an account  -- repown accounts add
-  5) Remove an account  -- repown accounts remove
-  6) Check this machine  -- repown doctor
-  7) Show help
-  8) Quit
+  3) Make new clones commit as their owner  -- repown new-clones on
+  4) Stop gh serving credentials  -- repown fix
+  5) Record an account  -- repown accounts add
+  6) Remove an account  -- repown accounts remove
+  7) Check this machine  -- repown doctor
+  8) Show help
+  9) Quit
   choice [1]: 
 ```
 
@@ -1462,7 +1520,7 @@ indented two spaces.
 | `Accounts` | the registry could not be read | `could not read` and that path. Never `none` |
 | `Helper` | gh's per-host helper entries, the ones `repown fix` removes, are present | `gh serves git's credentials: run repown fix` |
 | `Default` | always: who a clone repown hasn't pinned commits as ([card 1](#1-set-up-the-machine)) | `commits as <address> · <login>'s` or `· not a recorded account` (only the address when the registry can't be read); with no address, `none set:` and what git does then (`git makes one up from this machine's user and host name`, `git uses the EMAIL variable instead`, or `useConfigOnly is on, so a clone repown hasn't pinned can't commit`) |
-| under `Default` | the default address belongs to one recorded account, another recorded account owns a clone found here that is not set up, and no `hasconfig` rule names that account ([ADR-036](decisions/ADR-036-doctor-says-who-a-new-clone-commits-as.md)) | `new clones owned by octocat may commit as it too: repown doctor checks`: a pointer only. This screen asks git nothing more; **Check this machine** says who such a clone commits as, and prints the rule that fixes it ([card 1](#1-set-up-the-machine)) |
+| under `Default` | the default address belongs to one recorded account, another recorded account owns a clone found here that is not set up, and no `hasconfig` rule names that account ([ADR-036](decisions/ADR-036-doctor-says-who-a-new-clone-commits-as.md)) | `new clones owned by octocat may commit as it too: repown doctor checks`: a pointer only. This screen asks git nothing more; **Make new clones commit as their owner** in the menu shows who such a clone commits as and fixes it ([card 1](#1-set-up-the-machine)) |
 | `Shell` | a variable the guard refuses is set in this shell | `GH_TOKEN set: the guard refuses pushes while it is` (names only, never values) |
 | `Clones` | clones were found, up to 3 levels below, and a recorded account owns one that is not set up ([ADR-035](decisions/ADR-035-the-clones-row-says-whose-are-not-set-up.md)) | `3 below this folder: 1 set up`, then a line for each group not set up that has any, under the value: `1 to set up: owned by your accounts` (the push URL's owner is a recorded account on that host, so it is one you'd pin) and `1 other: owned by no recorded account` (an account you haven't recorded, an organisation, someone else, or no remote: repown can't tell which) |
 | `Clones` | clones were found, and no recorded account owns one that is not set up, or the registry could not be read | `3 below this folder: 2 not set up, 1 set up` |
@@ -1560,6 +1618,13 @@ then the start screen again with a fresh summary:
 Ctrl-C is setup's own: while a clone's steps run it stops them (`interrupted: run repown
 in it`) and the batch stops there, with the rest `not run`; at any other moment it ends
 repown, as it would a typed setup, so no clone goes on from a read Ctrl-C cut short.
+
+**Make new clones commit as their owner**
+([ADR-037](decisions/ADR-037-repown-applies-the-new-clones-rule.md)). Only while the pointer
+under `Default` shows. It closes the frame with `$ repown new-clones on` and runs that
+command as if typed: it shows what it will write and the undo, asks (default No), writes,
+and checks ([card 1](#1-set-up-the-machine)). Then the start screen opens again, read
+afresh; once the rule is in place the pointer and this item are gone.
 
 **Set up a clone found here.** Only when at least one clone was found. The list is the
 clones, each as its path relative to this folder: first those not set up that a recorded

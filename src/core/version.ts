@@ -13,6 +13,15 @@ export function versionAtLeast(found: RegExpMatchArray, min: readonly [number, n
 /** Git gained `push.autoSetupRemote` in 2.37.0. Unreadable text is not that. */
 const AUTO_UPSTREAM_MIN: readonly [number, number, number] = [2, 37, 0];
 
+/** Git gained `includeIf "hasconfig:remote.*.url:…"` in 2.36.0; an older one ignores the rule. */
+const HASCONFIG_MIN: readonly [number, number, number] = [2, 36, 0];
+
+/** True only when git says a version older than 2.36: unreadable text is not called too old. */
+export function gitIgnoresHasconfig(text: string): boolean {
+  const found = /git version (\d+)\.(\d+)\.(\d+)/.exec(text);
+  return found !== null && !versionAtLeast(found, HASCONFIG_MIN);
+}
+
 export function gitSupportsAutoUpstream(text: string): boolean {
   const found = /git version (\d+)\.(\d+)\.(\d+)/.exec(text);
   return found !== null && versionAtLeast(found, AUTO_UPSTREAM_MIN);

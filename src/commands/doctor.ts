@@ -23,7 +23,8 @@ import type { SignInReport } from '../core/signin-check.ts';
 import { snapshotOf } from '../core/config-snapshot.ts';
 import { parseGitUrl, type GitUrl } from '../core/url.ts';
 import { ownerOfEmail, readMachineDefault, refuseAdvice, withoutEmail, type MachineDefault } from '../core/machine-default.ts';
-import { newClonesLine, readNewClones, ruleAdvice, type NewClones } from '../core/new-clones.ts';
+import { readNewClones, type NewClones } from '../core/new-clones.ts';
+import { closingNote, printNewClones, wrongAccounts } from './new-clones-report.ts';
 import type { Command } from '../ui/command.ts';
 import * as out from '../ui/format.ts';
 
@@ -51,13 +52,15 @@ export default {
     const repo = await inspectRepo(git);
     const auth = await inspectAuth(git, probeUrl(repo));
     const registry = await loadRegistry();
-    const warned = printReport(repo, auth, registry, await readDefaults(registry));
+    const defaults = await readDefaults(registry);
+    // A warning tally, then the new-clones note: a report, so neither changes the exit code (ADR-037).
+    const tail = warningTally(printReport(repo, auth, registry, defaults)) + closingNote(defaults.newClones, defaults.machine);
     const found = diagnose(auth, ssoHost(repo));
-    if (!flagBool(args, 'online')) { closeDoctor(scoped(repo, found) + warningTally(warned)); return found.code; }
+    if (!flagBool(args, 'online')) { closeDoctor(scoped(repo, found) + tail); return found.code; }
     const online = await askOnline(args, repo, pinnedOf);
     // A repair changed the machine after the offline report: say so rather than repeat it.
-    if (online.repaired) { closeDoctor(closingWithOnline(REPAIRED, online.level === 'fail' ? 1 : 0, online.level, online.remote) + warningTally(warned)); return onlineCode(online.level, 0); }
-    closeDoctor(closingWithOnline(scoped(repo, found), found.code, online.level, online.remote) + warningTally(warned));
+    if (online.repaired) { closeDoctor(closingWithOnline(REPAIRED, online.level === 'fail' ? 1 : 0, online.level, online.remote) + tail); return onlineCode(online.level, 0); }
+    closeDoctor(closingWithOnline(scoped(repo, found), found.code, online.level, online.remote) + tail);
     return onlineCode(online.level, found.code);
   },
 } satisfies Command;
@@ -313,7 +316,7 @@ function recordedPhrase(row: AccountRow): string {
   return '';
 }
 
-/** The machine default, and who a new clone of each recorded account's repository commits as (ADR-036). */
+/** The machine default, and who a new clone of each recorded account's repository commits as (ADR-036, ADR-037). */
 interface Defaults {
   readonly machine: MachineDefault;
   /** Empty when the registry could not be read: no row then, so nothing reads as covered. */
@@ -332,6 +335,7 @@ function printReport(repo: RepoState, auth: AuthState, registry: Result<Registry
   if (unpinned) printClone(repo);
   printMachine(auth, unpinned ? MACHINE_FOR_GITHUB : MACHINE);
   const shell = printDefault(defaults, registry);
+  printNewClones(defaults.newClones, defaults.machine);
   // In an unpinned clone the rows are github.com's sign-ins, none of them this clone's.
   const report = accountRows(registry, auth, unpinned ? null : pinnedOf(repo));
   printAccounts(report);
@@ -340,8 +344,10 @@ function printReport(repo: RepoState, auth: AuthState, registry: Result<Registry
 }
 
 /**
- * Who a clone repown hasn't pinned commits as (ADR-033): read-only, and the useConfigOnly
- * advice is printed, never run. Returns how many warnings it printed (the shell's variables).
+ * Who a clone repown hasn't pinned commits as (ADR-033): read-only. The useConfigOnly advice
+ * is printed, never run, and only while no account's new clones are wrong: then the New
+ * clones section below has the one thing to do (ADR-037). Returns how many warnings it
+ * printed (the shell's variables).
  */
 function printDefault(defaults: Defaults, registry: Result<Registry>): number {
   const { machine } = defaults;
@@ -350,23 +356,11 @@ function printDefault(defaults: Defaults, registry: Result<Registry>): number {
   out.field('user.email', machine.email ? out.printable(machine.email) + '   (' + emailWhere(machine.emailFile) + ')' : 'none: ' + withoutEmail(machine));
   if (machine.email && registry.ok) out.field('belongs to', out.printable(ownerOfEmail(machine.email, registry.value) ?? 'no recorded account'));
   printPush(machine);
-  const advice = refuseAdvice(machine, (path) => out.displayPath(path));
+  const advice = wrongAccounts(defaults.newClones).length === 0 ? refuseAdvice(machine, (path) => out.displayPath(path)) : null;
   if (advice) out.detail(out.printable(advice));
   for (const [index, rule] of machine.includeIfs.entries()) out.field(index === 0 ? 'includeIf' : '', out.printable(rule.condition + ' -> ' + rule.path));
-  printNewClones(defaults);
   for (const name of machine.env) out.warn('shell', name + ' is set: the guard refuses every push while it is');
   return machine.env.length;
-}
-
-/**
- * Who a new clone of each account's repository commits as, as git answers it, and where that
- * is someone else the rule to paste: optional, printed, never run, and no warning (ADR-036).
- */
-function printNewClones({ machine, newClones }: Defaults): void {
-  for (const [index, entry] of newClones.entries()) {
-    out.field(index === 0 ? 'new clones' : '', out.printable(newClonesLine(entry)));
-    for (const line of ruleAdvice(entry, machine, out.displayPath) ?? []) out.detail(out.printable(line));
-  }
 }
 
 const DEFAULT_HEADING = "Machine default (who a clone repown hasn't pinned commits and pushes as)";

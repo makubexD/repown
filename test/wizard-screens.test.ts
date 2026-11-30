@@ -15,6 +15,7 @@ import { runHome } from '../src/wizard/home-run.ts';
 import { runSetup } from '../src/wizard/setup-run.ts';
 import { KEY, typed, play, linesWith, setupContext } from './setup-fixtures.ts';
 import { pathWithoutGh, sandbox, type Sandbox } from './helpers.ts';
+import { ownHome } from './new-clones-helpers.ts';
 import { wizard, type Prompter } from '../src/wizard/engine.ts';
 import { plainPrompter } from '../src/wizard/plain.ts';
 import { setupFlow, type SetupContext, type Suggestion } from '../src/wizard/setup-flow.ts';
@@ -509,6 +510,35 @@ describe('start screen, played with key presses', () => {
       const run = await play((prompter) => runHome({ prompter, cwd: root }), [[esc]], { patience: 20_000 });
       const joined = run.screen.replace(/\n│ {13}/g, ' ');
       assert.match(joined, /^│ {2}Default {4}commits as octo-work@example\.invalid · octo-work's new clones owned by octocat may commit as it too: repown doctor checks$/m, run.screen);
+    });
+  });
+
+  // The command's own confirm reads the real terminal, which no test has: without one it shows
+  // what it would write, stops and asks for --yes, and that run counts as much as an answered one.
+  test('N13: Make new clones commit as their owner hands over to repown new-clones on, then the screen reopens (ADR-037)', async () => {
+    await withProjects(async (root, box) => {
+      const home = join(box.dir, '..', 'home');
+      mkdirSync(home);
+      const restore = ownHome(home);
+      try {
+        mkdirSync(dirname(registryPath()), { recursive: true });
+        writeFileSync(registryPath(), JSON.stringify({ accounts: {
+          octocat: { name: 'Octo Cat', email: 'octocat@example.invalid' },
+          'octo-work': { name: 'Octo Work', email: 'octo-work@example.invalid' },
+        } }));
+        box.writeGlobalConfig('[user]\n\temail = octo-work@example.invalid\n');
+        const mine = cloneAt(root, 'need');
+        execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/octocat/need.git'], { cwd: mine });
+        // Menu: Set up a clone found here, Set up the clones your accounts own, Make new clones commit as their owner, ...
+        const run = await play((prompter) => runHome({ prompter, cwd: root }), [[down, down, enter], [esc]], { patience: 60_000 });
+        assert.match(run.screen, /○ Make new clones commit as their owner/);
+        assert.match(run.screen, /└ {2}\$ repown new-clones on/, run.screen);
+        assert.match(run.stderr, /FAIL {2}new-clones this changes your global git config, so it needs confirmation\./, run.stderr);
+        assert.equal(run.screen.split('repown · not a clone:').length, 3, 'the screen opened again:\n' + run.screen);
+        assert.equal(existsSync(join(home, '.gitconfig-octocat')), false, 'nothing is written without a yes');
+      } finally {
+        restore();
+      }
     });
   });
 

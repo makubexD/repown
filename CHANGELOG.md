@@ -7,6 +7,13 @@ commands. How a release is cut: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Changed
+
+- `repown new-clones on` asks `Make new clones of <account>'s repositories commit as
+  <account>?`, and its preview says that every other repository keeps committing as it
+  does today, with your default address, and that a pinned clone keeps its account. The
+  old question read as if every new clone would change. What it writes is the same.
+
 ## [0.11.0] - 2026-11-30
 
 ### Added

@@ -144,8 +144,9 @@ When that is another account's address, one command fixes it:
 ```
 $ repown new-clones on octocat
 
-  This makes a new clone commit as its owner's account from the first commit
-  (the file also sets the github.com username it signs in with over https):
+  This makes a new clone of an account's own repositories commit as that account
+  from the first commit (the file also sets the github.com username it signs in
+  with over https):
 
   octocat: new clones commit as octo-work@example.invalid, not as octocat@example.invalid
     create  /home/octocat/.gitconfig-octocat
@@ -157,10 +158,13 @@ $ repown new-clones on octocat
               git@github.com:octocat/…  ->  ~/.gitconfig-octocat
               ssh://git@github.com/octocat/…  ->  ~/.gitconfig-octocat
 
+  Only clones of octocat's repositories change. Every other repository keeps
+  committing as it does today (your default stays octo-work@example.invalid).
+  A clone you pin with repown use keeps its own account.
   Nothing else in your config is touched.
   Undo at any time:  repown new-clones off octocat
 
-  Make new clones commit as octocat? [y/N] y
+  Make new clones of octocat's repositories commit as octocat? [y/N] y
 OK    new-clones octocat: new clones now commit as octocat@example.invalid
 ```
 

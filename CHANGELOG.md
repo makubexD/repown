@@ -7,6 +7,8 @@ commands. How a release is cut: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-11-30
+
 ### Added
 - `repown new-clones on [<account>]` makes a clone you have just made commit as its owner's
   account from the first commit (and sign in as it, over https), before repown is run in it. It shows what it
@@ -486,7 +488,8 @@ and cmd. `status`, `doctor` and the pre-push guard are faster on Windows.
   contract for scripts.
 - Runs on Node 20+ on Windows, macOS and Linux, with zero runtime dependencies.
 
-[Unreleased]: https://github.com/makubexD/repown/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/makubexD/repown/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/makubexD/repown/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/makubexD/repown/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/makubexD/repown/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/makubexD/repown/compare/v0.8.0...v0.8.1
